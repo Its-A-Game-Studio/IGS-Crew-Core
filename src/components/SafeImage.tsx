@@ -8,10 +8,20 @@ interface SafeImageProps {
   fallbackLabel?: string;
 }
 
+function resolveAssetSrc(src?: string): string | undefined {
+  if (!src) return src;
+  if (src.startsWith('/src/assets/')) {
+    const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+    return `${base}${src}`;
+  }
+  return src;
+}
+
 export function SafeImage({ src, alt, className = '', fallbackLabel }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveAssetSrc(src);
 
-  if (!src || failed) {
+  if (!resolvedSrc || failed) {
     return (
       <div
         className={`flex flex-col items-center justify-center bg-[#EBEBE4] dark:bg-[#222220] text-neutral-500 dark:text-neutral-400 select-none ${className}`}
@@ -27,7 +37,7 @@ export function SafeImage({ src, alt, className = '', fallbackLabel }: SafeImage
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
