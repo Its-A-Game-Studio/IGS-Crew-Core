@@ -1,0 +1,569 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email.lower() == 'ashutoshsinghsuper1234@gmail.com';
+    }
+
+    function memberPath(uid) {
+      return /databases/$(database)/documents/members/$(uid);
+    }
+
+    function hasMemberDoc() {
+      return isVerified() && exists(memberPath(request.auth.uid));
+    }
+
+    function currentMember() {
+      return get(memberPath(request.auth.uid)).data;
+    }
+
+    function isActiveMember() {
+      return isBootstrappedOwner()
+        || (hasMemberDoc() && currentMember().active == true);
+    }
+
+    function isOwner() {
+      return isBootstrappedOwner()
+        || (hasMemberDoc() && currentMember().active == true && currentMember().role == 'owner');
+    }
+
+    function isManagerOrOwner() {
+      return isBootstrappedOwner()
+        || (hasMemberDoc() && currentMember().active == true && currentMember().role in ['owner', 'manager']);
+    }
+
+    function matchesActualRole(role) {
+      return (isOwner() && role == 'owner')
+        || (hasMemberDoc() && currentMember().active == true && currentMember().role == role);
+    }
+
+    // 3. Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'uid', 'displayName', 'photoUrl', 'role',
+          'specialty', 'active', 'inviteId', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'uid', 'displayName', 'photoUrl', 'role',
+          'specialty', 'active', 'inviteId', 'joinedAt', 'updatedAt'
+        ])
+        && data.workspaceId == 'studio-main'
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.role in ['owner', 'manager', 'modeler']
+        && data.specialty is string && data.specialty.size() <= 80
+        && data.active is bool
+        && isValidId(data.inviteId)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberPrivate(data) {
+      return data.keys().hasAll(['workspaceId', 'uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'uid', 'email', 'updatedAt'])
+        && data.workspaceId == 'studio-main'
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'email', 'role', 'status', 'invitedBy',
+          'invitedByName', 'acceptedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'email', 'role', 'status', 'invitedBy',
+          'invitedByName', 'acceptedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == 'studio-main'
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role in ['manager', 'modeler']
+        && data.status in ['pending', 'accepted', 'revoked']
+        && isValidId(data.invitedBy)
+        && data.invitedByName is string && data.invitedByName.size() >= 1 && data.invitedByName.size() <= 80
+        && (data.acceptedBy == '' || isValidId(data.acceptedBy))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidModelTask(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'name', 'description', 'category', 'priority', 'status',
+          'thumbnailUrl', 'referenceCount', 'assignedTo', 'assignedToName', 'deadline',
+          'progress', 'modelingRequirements', 'polycount', 'textureRequirements',
+          'scaleAndNotes', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'name', 'description', 'category', 'priority', 'status',
+          'thumbnailUrl', 'referenceCount', 'assignedTo', 'assignedToName', 'deadline',
+          'progress', 'modelingRequirements', 'polycount', 'textureRequirements',
+          'scaleAndNotes', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == 'studio-main'
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 2000
+        && data.category in ['Hard Surface', 'Vehicle', 'Furniture', 'Prop', 'Architecture', 'Character', 'Industrial']
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && data.status in ['Available', 'In Progress', 'Under Review', 'Revision Requested', 'Completed']
+        && data.thumbnailUrl is string && data.thumbnailUrl.size() <= 350000
+        && data.referenceCount is int && data.referenceCount >= 0 && data.referenceCount <= 100
+        && (data.assignedTo == '' || isValidId(data.assignedTo))
+        && data.assignedToName is string && data.assignedToName.size() <= 80
+        && data.deadline is string && data.deadline.size() <= 32
+        && data.progress is int && data.progress >= 0 && data.progress <= 100
+        && data.modelingRequirements is string && data.modelingRequirements.size() <= 1500
+        && data.polycount is string && data.polycount.size() <= 200
+        && data.textureRequirements is string && data.textureRequirements.size() <= 1000
+        && data.scaleAndNotes is string && data.scaleAndNotes.size() <= 1000
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidModelReference(data, parentModelId) {
+      return data.keys().hasAll([
+          'workspaceId', 'modelId', 'category', 'imageUrl', 'caption',
+          'order', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'modelId', 'category', 'imageUrl', 'caption',
+          'order', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == 'studio-main'
+        && data.modelId == parentModelId
+        && data.category in ['Front', 'Side', 'Rear', 'Top', 'Detail']
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000
+        && data.caption is string && data.caption.size() <= 240
+        && data.order is int && data.order >= 0 && data.order <= 1000
+        && isValidId(data.uploadedBy)
+        && data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgressUpdate(data, parentModelId) {
+      return data.keys().hasAll([
+          'workspaceId', 'modelId', 'type', 'note', 'progress',
+          'imageUrl', 'authorId', 'authorName', 'authorRole', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'modelId', 'type', 'note', 'progress',
+          'imageUrl', 'authorId', 'authorName', 'authorRole', 'createdAt'
+        ])
+        && data.workspaceId == 'studio-main'
+        && data.modelId == parentModelId
+        && data.type in ['WIP Update', 'WIP Screenshot', 'Preview Render', 'Final Submission']
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 1500
+        && data.progress is int && data.progress >= 0 && data.progress <= 100
+        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorRole in ['owner', 'manager', 'modeler']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityItem(data, parentModelId) {
+      return data.keys().hasAll([
+          'workspaceId', 'modelId', 'kind', 'message',
+          'authorId', 'authorName', 'authorRole', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'modelId', 'kind', 'message',
+          'authorId', 'authorName', 'authorRole', 'createdAt'
+        ])
+        && data.workspaceId == 'studio-main'
+        && data.modelId == parentModelId
+        && data.kind in ['comment', 'feedback', 'revision', 'approval', 'system']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1500
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorRole in ['owner', 'manager', 'modeler']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkspaceMeta(data) {
+      return data.keys().hasAll(['workspaceId', 'seeded', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'seeded', 'updatedBy', 'updatedAt'])
+        && data.workspaceId == 'studio-main'
+        && data.seeded is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // /members/{userId} — Team directory (no PII email)
+    match /members/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId || isActiveMember()
+      );
+      allow list: if isActiveMember() && existing().workspaceId == 'studio-main';
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidMember(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().active == true
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // Bootstrapped Owner self-provisioning
+          (isBootstrappedOwner() && incoming().role == 'owner' && incoming().inviteId == 'bootstrap')
+          ||
+          // Invited team member accepting a valid pending invite atomically
+          (
+            incoming().role in ['manager', 'modeler']
+            && exists(/databases/$(database)/documents/invites/$(incoming().inviteId))
+            && get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.email == request.auth.token.email.lower()
+            && get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.role == incoming().role
+            && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.status == 'accepted'
+          )
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().inviteId == existing().inviteId
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Member updates own profile display fields (never role or active)
+          (
+            request.auth.uid == userId
+            && isActiveMember()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'specialty', 'updatedAt'])
+          )
+          ||
+          // Action 2: Owner manages member role or active status (cannot demote self)
+          (
+            isOwner()
+            && userId != request.auth.uid
+            && incoming().role in ['manager', 'modeler']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'specialty', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isOwner() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // /memberPrivate/{userId} — Strict PII Isolation
+    match /memberPrivate/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (
+        request.auth.uid == userId || isManagerOrOwner()
+      );
+      allow list: if isManagerOrOwner() && existing().workspaceId == 'studio-main';
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidMemberPrivate(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time
+        && existsAfter(memberPath(request.auth.uid));
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isActiveMember()
+        && isValidMemberPrivate(incoming())
+        && incoming().uid == existing().uid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+      allow delete: if isOwner() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // /invites/{inviteId} — Workspace Invitations
+    match /invites/{inviteId} {
+      allow get: if isVerified() && isValidId(inviteId) && (
+        isManagerOrOwner()
+        || existing().email == request.auth.token.email.lower()
+      );
+      allow list: if isManagerOrOwner() && existing().workspaceId == 'studio-main';
+
+      allow create: if isVerified()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().status == 'pending'
+        && incoming().invitedBy == request.auth.uid
+        && incoming().acceptedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner() && incoming().role in ['manager', 'modeler'])
+          || (isManagerOrOwner() && incoming().role == 'modeler')
+        );
+
+      allow update: if isVerified()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Invitee accepts their own pending invite atomically with member creation
+          (
+            existing().status == 'pending'
+            && existing().email == request.auth.token.email.lower()
+            && incoming().status == 'accepted'
+            && incoming().acceptedBy == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().invitedBy == existing().invitedBy
+            && incoming().invitedByName == existing().invitedByName
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'updatedAt'])
+            && existsAfter(memberPath(request.auth.uid))
+          )
+          ||
+          // Action 2: Owner or Manager revokes or re-issues a non-accepted invite
+          (
+            (isOwner() || (isManagerOrOwner() && existing().role == 'modeler' && incoming().role == 'modeler'))
+            && existing().status != 'accepted'
+            && incoming().status in ['pending', 'revoked']
+            && incoming().acceptedBy == ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'invitedBy', 'invitedByName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(inviteId) && (
+        isOwner() || (isManagerOrOwner() && existing().role == 'modeler')
+      );
+    }
+
+    // /models/{modelId} — 3D Production Modeling Tasks
+    match /models/{modelId} {
+      allow get: if isActiveMember() && isValidId(modelId);
+      allow list: if isActiveMember() && existing().workspaceId == 'studio-main';
+
+      allow create: if isVerified()
+        && isValidId(modelId)
+        && isValidModelTask(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isManagerOrOwner();
+
+      allow update: if isVerified()
+        && isValidId(modelId)
+        && isValidModelTask(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner or Manager full task management, assignment, review & approval
+          (
+            isManagerOrOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'category', 'priority', 'status',
+              'thumbnailUrl', 'referenceCount', 'assignedTo', 'assignedToName',
+              'deadline', 'progress', 'modelingRequirements', 'polycount',
+              'textureRequirements', 'scaleAndNotes', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Active Modeler claims an Available unassigned task atomically
+          (
+            isActiveMember()
+            && existing().status == 'Available'
+            && existing().assignedTo == ''
+            && incoming().status == 'In Progress'
+            && incoming().assignedTo == request.auth.uid
+            && incoming().assignedToName.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTo', 'assignedToName', 'updatedAt'])
+          )
+          ||
+          // Action 3: Assigned Modeler updates progress or submits for review (Terminal State Locked)
+          (
+            isActiveMember()
+            && existing().assignedTo == request.auth.uid
+            && existing().status in ['In Progress', 'Revision Requested']
+            && incoming().status in ['In Progress', 'Revision Requested', 'Under Review']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'status', 'updatedAt'])
+          )
+          ||
+          // Action 4: Assigned Modeler reverts their claim and returns task to Available queue
+          (
+            isActiveMember()
+            && existing().assignedTo == request.auth.uid
+            && existing().status in ['In Progress', 'Revision Requested']
+            && incoming().status == 'Available'
+            && incoming().assignedTo == ''
+            && incoming().assignedToName == ''
+            && incoming().progress == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTo', 'assignedToName', 'progress', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isManagerOrOwner() && isValidId(modelId);
+
+      // /models/{modelId}/references/{refId} — Visual Reference Gallery
+      match /references/{refId} {
+        allow get: if isActiveMember()
+          && isValidId(modelId)
+          && isValidId(refId)
+          && exists(/databases/$(database)/documents/models/$(modelId));
+
+        allow list: if isActiveMember()
+          && isValidId(modelId)
+          && existing().workspaceId == 'studio-main'
+          && exists(/databases/$(database)/documents/models/$(modelId));
+
+        allow create: if isVerified()
+          && isValidId(modelId)
+          && isValidId(refId)
+          && isValidModelReference(incoming(), modelId)
+          && incoming().uploadedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isManagerOrOwner()
+          && existsAfter(/databases/$(database)/documents/models/$(modelId));
+
+        allow update: if isVerified()
+          && isValidId(modelId)
+          && isValidId(refId)
+          && isValidModelReference(incoming(), modelId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().modelId == existing().modelId
+          && incoming().uploadedBy == existing().uploadedBy
+          && incoming().uploadedByName == existing().uploadedByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isManagerOrOwner()
+          && exists(/databases/$(database)/documents/models/$(modelId))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'caption', 'order', 'updatedAt']);
+
+        allow delete: if isManagerOrOwner()
+          && isValidId(modelId)
+          && isValidId(refId)
+          && exists(/databases/$(database)/documents/models/$(modelId));
+      }
+
+      // /models/{modelId}/updates/{updateId} — Progress Updates & WIP Renders
+      match /updates/{updateId} {
+        allow get: if isActiveMember()
+          && isValidId(modelId)
+          && isValidId(updateId)
+          && exists(/databases/$(database)/documents/models/$(modelId));
+
+        allow list: if isActiveMember()
+          && isValidId(modelId)
+          && existing().workspaceId == 'studio-main'
+          && exists(/databases/$(database)/documents/models/$(modelId));
+
+        allow create: if isVerified()
+          && isValidId(modelId)
+          && isValidId(updateId)
+          && isValidProgressUpdate(incoming(), modelId)
+          && incoming().authorId == request.auth.uid
+          && matchesActualRole(incoming().authorRole)
+          && incoming().createdAt == request.time
+          && (
+            (isManagerOrOwner() && existsAfter(/databases/$(database)/documents/models/$(modelId)))
+            || (
+              isActiveMember()
+              && exists(/databases/$(database)/documents/models/$(modelId))
+              && get(/databases/$(database)/documents/models/$(modelId)).data.assignedTo == request.auth.uid
+              && get(/databases/$(database)/documents/models/$(modelId)).data.status != 'Completed'
+            )
+          );
+
+        allow update: if false;
+
+        allow delete: if isActiveMember()
+          && isValidId(modelId)
+          && isValidId(updateId)
+          && exists(/databases/$(database)/documents/models/$(modelId))
+          && (isManagerOrOwner() || existing().authorId == request.auth.uid);
+      }
+
+      // /models/{modelId}/activity/{activityId} — Comments, Feedback & Chronological History
+      match /activity/{activityId} {
+        allow get: if isActiveMember()
+          && isValidId(modelId)
+          && isValidId(activityId)
+          && exists(/databases/$(database)/documents/models/$(modelId));
+
+        allow list: if isActiveMember()
+          && isValidId(modelId)
+          && existing().workspaceId == 'studio-main'
+          && exists(/databases/$(database)/documents/models/$(modelId));
+
+        allow create: if isVerified()
+          && isValidId(modelId)
+          && isValidId(activityId)
+          && isValidActivityItem(incoming(), modelId)
+          && incoming().authorId == request.auth.uid
+          && matchesActualRole(incoming().authorRole)
+          && incoming().createdAt == request.time
+          && isActiveMember()
+          && existsAfter(/databases/$(database)/documents/models/$(modelId))
+          && (
+            incoming().kind in ['comment', 'system']
+            || (incoming().kind in ['feedback', 'revision', 'approval'] && isManagerOrOwner())
+          );
+
+        allow update: if false;
+
+        allow delete: if isActiveMember()
+          && isValidId(modelId)
+          && isValidId(activityId)
+          && exists(/databases/$(database)/documents/models/$(modelId))
+          && (isManagerOrOwner() || existing().authorId == request.auth.uid);
+      }
+    }
+
+    // /workspace/{docId} — Workspace Sentinel
+    match /workspace/{docId} {
+      allow get: if isActiveMember() && docId == 'studio-main';
+      allow list: if false;
+      allow create, update: if isOwner()
+        && docId == 'studio-main'
+        && isValidWorkspaceMeta(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,520 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "Public workspace directory entry for an authenticated team member (no PII email).",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager", "modeler"]
+        },
+        "specialty": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "uid",
+        "displayName",
+        "photoUrl",
+        "role",
+        "specialty",
+        "active",
+        "inviteId",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "MemberPrivate": {
+      "title": "MemberPrivate",
+      "description": "Isolated PII document storing member email address, accessible only to the member and workspace Managers/Owner.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "uid", "email", "updatedAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Email-keyed workspace invitation created by Owner or Manager.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["manager", "modeler"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "revoked"]
+        },
+        "invitedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "acceptedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "email",
+        "role",
+        "status",
+        "invitedBy",
+        "invitedByName",
+        "acceptedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ModelTask": {
+      "title": "ModelTask",
+      "description": "A 3D modeling production task displayed on the Production Board.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Hard Surface",
+            "Vehicle",
+            "Furniture",
+            "Prop",
+            "Architecture",
+            "Character",
+            "Industrial"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High", "Urgent"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Available",
+            "In Progress",
+            "Under Review",
+            "Revision Requested",
+            "Completed"
+          ]
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "referenceCount": {
+          "type": "integer"
+        },
+        "assignedTo": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedToName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "progress": {
+          "type": "integer"
+        },
+        "modelingRequirements": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "polycount": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "textureRequirements": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "scaleAndNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "name",
+        "description",
+        "category",
+        "priority",
+        "status",
+        "thumbnailUrl",
+        "referenceCount",
+        "assignedTo",
+        "assignedToName",
+        "deadline",
+        "progress",
+        "modelingRequirements",
+        "polycount",
+        "textureRequirements",
+        "scaleAndNotes",
+        "createdBy",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ModelReference": {
+      "title": "ModelReference",
+      "description": "Categorized visual reference image belonging to a 3D model task.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "modelId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Front", "Side", "Rear", "Top", "Detail"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 350000
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "order": {
+          "type": "integer"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uploadedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "modelId",
+        "category",
+        "imageUrl",
+        "caption",
+        "order",
+        "uploadedBy",
+        "uploadedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProgressUpdate": {
+      "title": "ProgressUpdate",
+      "description": "WIP screenshot, preview render, progress note, or final submission posted by a modeler or manager.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "modelId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "WIP Update",
+            "WIP Screenshot",
+            "Preview Render",
+            "Final Submission"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "progress": {
+          "type": "integer"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["owner", "manager", "modeler"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "modelId",
+        "type",
+        "note",
+        "progress",
+        "imageUrl",
+        "authorId",
+        "authorName",
+        "authorRole",
+        "createdAt"
+      ]
+    },
+    "ActivityItem": {
+      "title": "ActivityItem",
+      "description": "Comment, manager feedback, revision request, or chronological workflow log entry.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "modelId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["comment", "feedback", "revision", "approval", "system"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["owner", "manager", "modeler"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "modelId",
+        "kind",
+        "message",
+        "authorId",
+        "authorName",
+        "authorRole",
+        "createdAt"
+      ]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Workspace configuration sentinel document tracking one-time starter seeding.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "seeded", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Workspace team directory entries without PII."
+    },
+    "/memberPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/MemberPrivate" },
+      "description": "Isolated PII email records for team members."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Email-encoded invitations controlling workspace onboarding."
+    },
+    "/models/{modelId}": {
+      "schema": { "$ref": "#/entities/ModelTask" },
+      "description": "Primary 3D modeling production tasks."
+    },
+    "/models/{modelId}/references/{refId}": {
+      "schema": { "$ref": "#/entities/ModelReference" },
+      "description": "Categorized visual reference gallery images per model."
+    },
+    "/models/{modelId}/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/ProgressUpdate" },
+      "description": "Progress logs, WIP screenshots, preview renders, and final submissions per model."
+    },
+    "/models/{modelId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityItem" },
+      "description": "Comments, feedback, revision requests, and chronological activity per model."
+    },
+    "/workspace/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Workspace sentinel metadata."
+    }
+  }
+}

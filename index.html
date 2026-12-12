@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MODELBOARD — 3D Production Management Platform</title>
+    <meta name="description" content="Real-time 3D production management and visual reference workspace for Managers and 3D Modelers." />
+    <meta property="og:title" content="MODELBOARD — 3D Production Management Platform" />
+    <meta property="og:description" content="Real-time 3D production management and visual reference workspace for Managers and 3D Modelers." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-[#F5F5F0] text-[#171717] dark:bg-[#111110] dark:text-[#F5F5F0] antialiased selection:bg-[#F5C542] selection:text-[#171717]">
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('modelboard-theme');
+          if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

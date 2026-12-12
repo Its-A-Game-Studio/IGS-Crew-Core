@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-ui: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-hand: "Caveat", cursive;
+  --color-canvas: #F5F5F0;
+  --color-ink: #171717;
+  --color-accent: #F5C542;
+  --color-line: #E5E5E5;
+}
+
+@layer base {
+  html {
+    background-color: #F5F5F0;
+    color: #171717;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    color-scheme: light;
+  }
+
+  html.dark {
+    background-color: #111110;
+    color: #F5F5F0;
+    color-scheme: dark;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #171717;
+    outline-offset: 2px;
+  }
+
+  .dark *:focus-visible {
+    outline: 2px solid #F5C542;
+    outline-offset: 2px;
+  }
+}
+
+.font-hand {
+  font-family: "Caveat", cursive;
+}
+
+.font-ui {
+  font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
