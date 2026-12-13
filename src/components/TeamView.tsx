@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, MailPlus, Trash2, UserCheck, UserX } from 'lucide-react';
 import {
-  deleteDoc,
+  runTransaction,
   doc,
   getDoc,
   serverTimestamp,
@@ -11,14 +11,15 @@ import {
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { emailToInviteId, formatTimestamp, sanitizeText } from '../lib/studioUtils';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { FIELD_LIMITS, type Member, WORKSPACE_ID } from '../types/models';
+import { FIELD_LIMITS, type Invite, type Member, WORKSPACE_ID } from '../types/models';
 
 export function TeamView() {
-  const { currentMember, members, memberEmails, invites, models } = useWorkspace();
+  const { currentMember, members, memberEmails, invites, invitesReady, models } = useWorkspace();
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'manager' | 'modeler'>('modeler');
   const [sendingInvite, setSendingInvite] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   if (!currentMember || (currentMember.role !== 'owner' && currentMember.role !== 'manager')) {
@@ -58,6 +59,10 @@ export function TeamView() {
 
     const roleToAssign: 'manager' | 'modeler' = isOwner ? inviteRole : 'modeler';
     const inviteId = emailToInviteId(normalized);
+    if (members.some(m => m.inviteId === inviteId)) {
+      setNotice('This account has a profile. Restore paused access or remove the old profile before inviting again.');
+      return;
+    }
     const inviteRef = doc(db, 'invites', inviteId);
 
     setNotice(null);
@@ -115,11 +120,45 @@ export function TeamView() {
     }
   };
 
-  const handleDeleteInvite = async (inviteId: string) => {
+  const removeAccess = async (member?: Member, invite?: Invite) => {
+    const uid = member?.uid || invite?.acceptedBy;
+    const inviteId = member?.inviteId || invite?.id;
+    if (!inviteId || removing || (uid && (!isOwner || uid === currentMember.uid || member?.role === 'owner'))) return;
+    const name = member?.displayName || invite?.email;
+    const message = uid
+      ? 'Remove ' + name + ' from the studio and delete their invitation? They will lose access. Tasks and history will stay unchanged.'
+      : 'Delete the invitation for ' + name + '?';
+    if (!window.confirm(message)) return;
+    setRemoving(true);
     try {
-      await deleteDoc(doc(db, 'invites', inviteId));
+      await runTransaction(db, async tx => {
+        const ref = doc(db, 'invites', inviteId);
+        const snapshot = await tx.get(ref);
+        const live = snapshot.data();
+        if (member && !accepted.has(inviteId) && live?.status === 'accepted') throw new Error('Profile is linked');
+        if (invite && (!live || live.status !== invite.status || live.acceptedBy !== invite.acceptedBy)) {
+          throw new Error('Invitation changed');
+        }
+        if (uid) {
+          const memberRef = doc(db, 'members', uid);
+          const profile = (await tx.get(memberRef)).data();
+          if (profile && (profile.role === 'owner' || profile.inviteId !== inviteId)) {
+            throw new Error('Membership changed');
+          }
+          if (live?.acceptedBy && live.acceptedBy !== uid) throw new Error('Invitation reassigned');
+          if (profile) {
+            tx.delete(memberRef);
+            tx.delete(doc(db, 'memberPrivate', uid));
+          }
+        }
+        if (live) tx.delete(ref);
+      });
+      setNotice(uid ? 'Member removed. Tasks and history were preserved.' : 'Invitation deleted.');
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `invites/${inviteId}`);
+      console.error('Removal failed', err);
+      window.alert('Nothing was removed. Refresh the team and check your permissions.');
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -146,6 +185,10 @@ export function TeamView() {
       handleFirestoreError(err, OperationType.UPDATE, `members/${member.uid}`);
     }
   };
+
+  const accepted = new Map(invites.filter(i => i.status === 'accepted').map(i => [i.id, i.acceptedBy]));
+  const roster = members.filter(m => m.role === 'owner' || accepted.get(m.inviteId) === m.uid);
+  const detached = members.filter(m => !roster.includes(m) && m.uid !== currentMember.uid);
 
   const assignedCount = (uid: string) =>
     models.filter((m) => m.assignedTo === uid && m.status !== 'Completed').length;
@@ -236,7 +279,7 @@ export function TeamView() {
             Studio Roster
           </h2>
           <span className="font-ui text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-            {members.length} {members.length === 1 ? 'member' : 'members'}
+            {roster.length} {roster.length === 1 ? 'member' : 'members'}
           </span>
         </div>
 
@@ -253,7 +296,7 @@ export function TeamView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEFE9] dark:divide-[#252522] text-sm">
-              {members.map((member) => {
+              {roster.map((member) => {
                 const isSelf = member.uid === currentMember.uid;
                 const roleLabel =
                   member.role === 'owner'
@@ -317,7 +360,8 @@ export function TeamView() {
                     </td>
                     {isOwner && (
                       <td className="py-3.5 px-6 text-right">
-                        {!isSelf && (
+                        {!isSelf && member.role !== 'owner' && (
+                          <span className="inline-flex gap-4">
                           <button
                             type="button"
                             onClick={() => void handleToggleActive(member)}
@@ -335,6 +379,12 @@ export function TeamView() {
                               </>
                             )}
                           </button>
+                          <button type="button" disabled={removing} onClick={() => void removeAccess(member)}
+                            aria-label={'Remove ' + member.displayName}
+                            className="inline-flex items-center gap-1 text-xs text-red-700 dark:text-red-400 cursor-pointer">
+                            <Trash2 className="size-3.5" /> Remove
+                          </button>
+                          </span>
                         )}
                       </td>
                     )}
@@ -345,6 +395,17 @@ export function TeamView() {
           </table>
         </div>
       </section>
+
+      {isOwner && invitesReady && detached.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer">Old profiles without an accepted invitation ({detached.length})</summary>
+          <p className="my-2">Remove these leftover records before sending a fresh invitation.</p>
+          {detached.map(m => <button type="button" className="block py-1 text-red-700 dark:text-red-400 cursor-pointer"
+            key={m.uid} disabled={removing} onClick={() => void removeAccess(m)}>
+            Remove old profile · {memberEmails[m.uid] || m.displayName}
+          </button>)}
+        </details>
+      )}
 
       {/* Invitations Ledger */}
       <section className="bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A]">
@@ -376,7 +437,9 @@ export function TeamView() {
               </thead>
               <tbody className="divide-y divide-[#EFEFE9] dark:divide-[#252522] text-sm">
                 {invites.map((inv) => {
-                  const canManageInvite = isOwner || inv.role === 'modeler';
+                  const canManageInvite = inv.status === 'accepted'
+                    ? isOwner && inv.acceptedBy !== currentMember.uid
+                    : isOwner || inv.role === 'modeler';
                   return (
                     <tr key={inv.id} className="hover:bg-[#FAFAF7] dark:hover:bg-[#20201D]">
                       <td className="py-3 px-6 font-ui text-xs text-[#171717] dark:text-[#F5F5F0]">
@@ -422,7 +485,8 @@ export function TeamView() {
                             )}
                             <button
                               type="button"
-                              onClick={() => void handleDeleteInvite(inv.id)}
+                              disabled={removing}
+                              onClick={() => void removeAccess(undefined, inv)}
                               aria-label={`Delete invite for ${inv.email}`}
                               className="text-neutral-400 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                             >

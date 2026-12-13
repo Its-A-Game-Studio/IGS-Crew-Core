@@ -163,6 +163,14 @@ export interface ModelReference {
 }
 
 export interface ProgressUpdate {
+  attachment?: {
+    fileName: string;
+    size: number;
+    triangles: number;
+    materials: number;
+    detected: string[];
+    textures: string[];
+  };
   id: string;
   workspaceId: string;
   modelId: string;

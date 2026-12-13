@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
@@ -9,6 +9,8 @@ import { ModelDetail } from './components/ModelDetail';
 import { TeamView } from './components/TeamView';
 import { ProfileView } from './components/ProfileView';
 import { NewModelModal } from './components/NewModelModal';
+
+const InfoView = lazy(() => import('./components/InfoView'));
 
 function ModelboardShell() {
   const { accessState } = useWorkspace();
@@ -39,6 +41,10 @@ function ModelboardShell() {
             modelId={selectedModelId}
             onBack={() => setSelectedModelId(null)}
           />
+        ) : activeSection === 'info' ? (
+          <Suspense fallback={<p className="p-8">Loading building guide…</p>}>
+            <InfoView />
+          </Suspense>
         ) : activeSection === 'team' ? (
           <TeamView />
         ) : activeSection === 'profile' ? (
@@ -70,6 +76,13 @@ export default function App() {
     <ThemeProvider>
       <ErrorBoundary>
         <WorkspaceProvider>
+          {import.meta.env.DEV && (
+            <div className="bg-amber-300 text-black text-center text-xs font-semibold py-1">
+              {import.meta.env.MODE === 'sandbox'
+                ? 'Local sandbox · Simulated sign-in and local data'
+                : 'Local preview · Real Firebase accounts and live data'}
+            </div>
+          )}
           <ModelboardShell />
         </WorkspaceProvider>
       </ErrorBoundary>

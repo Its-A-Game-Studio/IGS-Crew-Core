@@ -33,6 +33,7 @@ jobs:
 
       - name: Build
         env:
+          VITE_STUDIO_DRIVE_URL: ${{ vars.VITE_STUDIO_DRIVE_URL }}
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run build
 

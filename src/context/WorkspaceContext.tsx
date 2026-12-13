@@ -83,6 +83,7 @@ interface WorkspaceContextValue {
   members: Member[];
   memberEmails: Record<string, string>;
   invites: Invite[];
+  invitesReady: boolean;
   workspaceSeeded: boolean;
   actionError: string | null;
   clearActionError: () => void;
@@ -135,6 +136,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [models, setModels] = useState<ModelTask[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [memberEmails, setMemberEmails] = useState<Record<string, string>>({});
+  const [invitesReady, setInvitesReady] = useState(false);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [workspaceSeeded, setWorkspaceSeeded] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -175,6 +177,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
         if (snap.exists()) {
           const data = snap.data() as Omit<Member, 'id'>;
+          if (data.role !== 'owner') {
+            const invitation = await getDoc(doc(db, 'invites', data.inviteId)).catch(error => {
+              if (error.code !== 'permission-denied') throw error;
+              return null;
+            });
+            if (cancelled) return;
+            const linked = invitation?.data();
+            if (linked?.status !== 'accepted' || linked.acceptedBy !== uid) {
+              setCurrentMember(null);
+              setPendingInvite(null);
+              setAccessState('uninvited');
+              return;
+            }
+          }
           if (!data.active) {
             setCurrentMember({ id: snap.id, ...data });
             setAccessState('deactivated');
@@ -377,8 +393,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
     const invitesQuery = query(
       collection(db, 'invites'),
-      where('workspaceId', '==', WORKSPACE_ID),
-      limit(100)
+      where('workspaceId', '==', WORKSPACE_ID)
     );
     const unsubInvites = onSnapshot(
       invitesQuery,
@@ -389,6 +404,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }));
         list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
         setInvites(list);
+        setInvitesReady(true);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'invites');
@@ -408,7 +424,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           const data = d.data() as MemberPrivate;
           map[d.id] = data.email;
         });
-        setMemberEmails((prev) => ({ ...prev, ...map }));
+        setMemberEmails(map);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'memberPrivate');
@@ -416,6 +432,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     );
 
     return () => {
+      setInvitesReady(false);
       unsubInvites();
       unsubPrivate();
     };
@@ -807,6 +824,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       members,
       memberEmails,
       invites,
+      invitesReady,
       workspaceSeeded,
       actionError,
       clearActionError: () => setActionError(null),
@@ -833,6 +851,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       members,
       memberEmails,
       invites,
+      invitesReady,
       workspaceSeeded,
       actionError,
       missingIndianCount,

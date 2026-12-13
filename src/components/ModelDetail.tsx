@@ -1,3 +1,5 @@
+import { SubmissionForm, SubmissionFile } from './Submission';
+import { TaskMarkdown } from './TaskMarkdown';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -120,8 +122,7 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
 
     const updatesQ = query(
       collection(db, 'models', modelId, 'updates'),
-      where('workspaceId', '==', WORKSPACE_ID),
-      limit(100)
+      where('workspaceId', '==', WORKSPACE_ID)
     );
     const unsubUpdates = onSnapshot(
       updatesQ,
@@ -192,6 +193,7 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
 
   const isManagerOrOwner =
     currentMember.role === 'owner' || currentMember.role === 'manager';
+  const revisions = updates.filter(u => u.attachment).reverse();
   const isAssignedToMe = model.assignedTo === currentMember.uid;
   const canUnclaim =
     isAssignedToMe &&
@@ -199,7 +201,9 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
   const canPostProgress =
     isManagerOrOwner ||
     (isAssignedToMe &&
-      (model.status === 'In Progress' || model.status === 'Revision Requested'));
+      (model.status === 'In Progress' ||
+        model.status === 'Revision Requested' ||
+        model.status === 'Under Review'));
   const activeMembers = members.filter((m) => m.active);
 
   const startEditBrief = () => {
@@ -297,9 +301,9 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
     }
   };
 
-  const handlePostProgress = async (submitForReview: boolean) => {
+  const handlePostProgress = async () => {
     const cleanNote = sanitizeText(
-      updateNote || (submitForReview ? 'Submitted final model package for Manager review.' : ''),
+      updateNote,
       FIELD_LIMITS.noteMax
     );
     if (!cleanNote) {
@@ -311,8 +315,8 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
     setPostingUpdate(true);
     const batch = writeBatch(db);
     const now = serverTimestamp();
-    const finalProgress = submitForReview ? 100 : Math.max(0, Math.min(100, progressDraft));
-    const finalType: ProgressUpdateType = submitForReview ? 'Final Submission' : updateType;
+    const finalProgress = Math.max(0, Math.min(100, progressDraft));
+    const finalType: ProgressUpdateType = updateType;
 
     const updateId = generateSafeId('upd');
     batch.set(doc(db, 'models', model.id, 'updates', updateId), {
@@ -328,21 +332,21 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
       createdAt: now,
     });
 
-    const nextStatus: ModelStatus = submitForReview ? 'Under Review' : model.status;
-    batch.update(doc(db, 'models', model.id), {
-      progress: finalProgress,
-      status: nextStatus,
-      updatedAt: now,
-    });
+    if (model.status !== 'Under Review') {
+      const nextStatus: ModelStatus = model.status;
+      batch.update(doc(db, 'models', model.id), {
+        progress: finalProgress,
+        status: nextStatus,
+        updatedAt: now,
+      });
+    }
 
     const actId = generateSafeId('act');
     batch.set(doc(db, 'models', model.id, 'activity', actId), {
       workspaceId: WORKSPACE_ID,
       modelId: model.id,
       kind: 'system',
-      message: submitForReview
-        ? `Submitted work for review (${finalProgress}%): ${cleanNote}`
-        : `Posted ${finalType} (${finalProgress}%).`,
+      message: `Posted ${finalType} (${finalProgress}%).`,
       authorId: currentMember.uid,
       authorName: currentMember.displayName,
       authorRole: currentMember.role,
@@ -789,40 +793,32 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-ui text-xs font-semibold text-[#171717] dark:text-[#F5F5F0] mb-1.5">
                   01. Modeling Requirements
                 </h3>
-                <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap">
-                  {model.modelingRequirements || 'Standard clean quad topology.'}
-                </p>
+                <TaskMarkdown source={model.modelingRequirements || 'Standard clean quad topology.'} />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-ui text-xs font-semibold text-[#171717] dark:text-[#F5F5F0] mb-1.5">
                   02. Polycount Expectations
                 </h3>
-                <p className="font-ui text-neutral-800 dark:text-neutral-200 leading-relaxed">
-                  {model.polycount || 'Not specified'}
-                </p>
+                <TaskMarkdown source={model.polycount || 'Not specified'} />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-ui text-xs font-semibold text-[#171717] dark:text-[#F5F5F0] mb-1.5">
                   03. Texture Requirements
                 </h3>
-                <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap">
-                  {model.textureRequirements || 'PBR Metallic-Roughness workflow.'}
-                </p>
+                <TaskMarkdown source={model.textureRequirements || 'PBR Metallic-Roughness workflow.'} />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-ui text-xs font-semibold text-[#171717] dark:text-[#F5F5F0] mb-1.5">
                   04. Scale &amp; Special Instructions
                 </h3>
-                <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap">
-                  {model.scaleAndNotes || 'Real-world metric scale, pivot at base center.'}
-                </p>
+                <TaskMarkdown source={model.scaleAndNotes || 'Real-world metric scale, pivot at base center.'} />
               </div>
             </div>
           </section>
@@ -871,7 +867,7 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
                       onChange={(e) => setUpdateType(e.target.value as ProgressUpdateType)}
                       className="w-full px-3 py-2 bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A] text-xs font-ui text-[#171717] dark:text-[#F5F5F0]"
                     >
-                      {PROGRESS_UPDATE_TYPES.map((t) => (
+                      {PROGRESS_UPDATE_TYPES.filter(t => t !== 'Final Submission').map((t) => (
                         <option key={t} value={t}>
                           {t}
                         </option>
@@ -903,7 +899,7 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
                   maxLength={FIELD_LIMITS.noteMax}
                   value={updateNote}
                   onChange={(e) => setUpdateNote(e.target.value)}
-                  placeholder="Share topology progress, UV layout notes, clay render highlights, or final file link..."
+                  placeholder="Share topology progress, UV layout notes, clay render highlights, or review notes..."
                   className="w-full px-3.5 py-2.5 bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A] focus:border-[#171717] dark:focus:border-[#F5C542] focus:outline-none text-sm text-[#171717] dark:text-[#F5F5F0]"
                 />
 
@@ -941,23 +937,37 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
                     <button
                       type="button"
                       disabled={postingUpdate}
-                      onClick={() => void handlePostProgress(false)}
+                      onClick={() => void handlePostProgress()}
                       className="px-4 py-2 bg-white dark:bg-[#1A1A18] border border-[#171717] dark:border-[#2D2D2A] text-[#171717] dark:text-[#F5F5F0] text-xs font-ui font-medium hover:bg-[#EFEFE9] dark:hover:border-[#F5C542] disabled:opacity-50 cursor-pointer"
                     >
                       {postingUpdate ? 'Saving...' : 'Post Update'}
                     </button>
-                    {model.status !== 'Under Review' && model.status !== 'Completed' && (
-                      <button
-                        type="button"
-                        disabled={postingUpdate}
-                        onClick={() => void handlePostProgress(true)}
-                        className="px-4 py-2 bg-[#171717] dark:bg-[#F5C542] text-white dark:text-[#171717] text-xs font-ui font-semibold hover:bg-neutral-800 dark:hover:bg-[#eab82f] disabled:opacity-50 cursor-pointer"
-                      >
-                        Submit for Review
-                      </button>
-                    )}
+
                   </div>
                 </div>
+                {(model.status === 'In Progress' ||
+                  model.status === 'Revision Requested' ||
+                  model.status === 'Under Review') && (
+                  <SubmissionForm
+                    key={model.id}
+                    modelId={model.id}
+                    note={updateNote}
+                    imageUrl={updateImage}
+                    isUpdate={model.status === 'Under Review'}
+                    busy={postingUpdate}
+                    setBusy={setPostingUpdate}
+                    onDone={() => {
+                      setUpdateNote('');
+                      setUpdateImage('');
+                      setUpdateType('WIP Update');
+                      setInlineNotice(
+                        model.status === 'Under Review'
+                          ? 'Updated submission saved to Studio Drive.'
+                          : 'File saved to Studio Drive and submitted for review.'
+                      );
+                    }}
+                  />
+                )}
               </div>
             )}
 
@@ -1006,6 +1016,9 @@ export function ModelDetail({ modelId, onBack }: ModelDetailProps) {
                       {upd.note}
                     </p>
 
+                    {upd.attachment && (isManagerOrOwner || upd.authorId === currentMember.uid) && (
+                      <SubmissionFile update={upd} version={revisions.indexOf(upd) + 1} />
+                    )}
                     {upd.imageUrl && (
                       <button
                         type="button"

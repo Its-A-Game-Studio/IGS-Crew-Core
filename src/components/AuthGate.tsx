@@ -4,6 +4,33 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useTheme } from '../context/ThemeContext';
 import { SafeImage } from './SafeImage';
 
+const HERO_SHOWCASE = [
+  {
+    id: 'block-03',
+    code: 'DEL-STR-BLOCK-03',
+    title: 'Delhi Street Corner Block',
+    src: '/src/assets/images/Image1.webp',
+    alt: 'DEL-STR-BLOCK-03 3D wireframe and PBR game-ready street block',
+    tris: '28,450 tris',
+    verts: '16,120 verts',
+    textures: '2048×2048 PBR',
+    dimensions: '32.4m × 14.8m × 16.2m',
+    lod: 'LOD 0 · Game-Ready',
+  },
+  {
+    id: 'modular-01',
+    code: 'DELHI_STREET_MODULAR_01',
+    title: 'Delhi Street Modular Set',
+    src: '/src/assets/images/Image2.webp',
+    alt: 'DELHI_STREET_MODULAR_01 3D wireframe and 4K PBR modular street set',
+    tris: '38,420 tris',
+    verts: '21,150 verts',
+    textures: '4K PBR Modular',
+    dimensions: '28.2m × 14.5m · 1:1 Metric',
+    lod: 'LOD 0 · Game-Ready',
+  },
+] as const;
+
 export function AuthGate() {
   const {
     accessState,
@@ -18,6 +45,8 @@ export function AuthGate() {
 
   const [specialty, setSpecialty] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [activeShowcase, setActiveShowcase] = useState<string>(HERO_SHOWCASE[0].id);
+  const featuredAsset = HERO_SHOWCASE.find((item) => item.id === activeShowcase) ?? HERO_SHOWCASE[0];
 
   if (accessState === 'loading') {
     return (
@@ -161,19 +190,29 @@ export function AuthGate() {
     );
   }
 
-  // Signed-out Swiss studio sign-in screen
+  // Signed-out Game Dev & 3D Modeler Studio Hero
   return (
-    <div className="min-h-screen bg-[#F5F5F0] text-[#171717] dark:bg-[#111110] dark:text-[#F5F5F0] flex flex-col">
-      <header className="w-full border-b border-[#E5E5E5] dark:border-[#2D2D2A] bg-[#F5F5F0] dark:bg-[#111110]">
-        <div className="max-w-[1360px] mx-auto px-6 md:px-10 h-16 flex items-center justify-between gap-8">
-          <span className="font-ui text-base font-bold tracking-[0.14em] whitespace-nowrap shrink-0">
-            MODELBOARD
-          </span>
+    <div className="min-h-screen bg-[#F5F5F0] text-[#171717] dark:bg-[#0E1012] dark:text-[#F5F5F0] flex flex-col">
+      <header className="w-full border-b border-[#E5E5E5] dark:border-[#24282D] bg-[#F5F5F0]/95 dark:bg-[#0E1012]/95 backdrop-blur-sm">
+        <div className="max-w-[1400px] mx-auto px-6 md:px-10 h-16 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/src/assets/images/igs-logo.png"
+              alt="Its A Game Studio"
+              className="h-10 w-auto object-contain bg-[#141414] px-2 py-1 border border-[#2A2F35]"
+            />
+            <span className="font-ui text-sm font-bold tracking-[0.14em] whitespace-nowrap shrink-0">
+              MODELBOARD
+            </span>
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 border border-[#E5E5E5] dark:border-[#2A2F35] text-[10px] font-ui font-semibold tracking-wider uppercase text-neutral-600 dark:text-neutral-400">
+              3D Asset Pipeline
+            </span>
+          </div>
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="inline-flex items-center gap-2 px-3 py-1.5 border border-[#E5E5E5] dark:border-[#2D2D2A] text-xs font-ui text-neutral-600 dark:text-neutral-300 hover:border-[#171717] dark:hover:border-[#F5C542] hover:text-[#171717] dark:hover:text-[#F5F5F0] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3 py-1.5 border border-[#E5E5E5] dark:border-[#2A2F35] text-xs font-ui text-neutral-600 dark:text-neutral-300 hover:border-[#171717] dark:hover:border-[#F5C542] hover:text-[#171717] dark:hover:text-[#F5F5F0] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#F5C542]" /> : <Moon className="w-3.5 h-3.5" />}
             {theme === 'dark' ? 'Light' : 'Dark'}
@@ -182,7 +221,7 @@ export function AuthGate() {
       </header>
 
       <main className="flex-1 flex items-center">
-        <div className="w-full max-w-[1360px] mx-auto px-6 md:px-10 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+        <div className="w-full max-w-[1400px] mx-auto px-6 md:px-10 py-10 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
           {/* Left editorial sign-in column */}
           <div className="lg:col-span-5 flex flex-col justify-between bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A] p-8 md:p-10">
             <div>
@@ -235,53 +274,85 @@ export function AuthGate() {
             </div>
           </div>
 
-          {/* Right studio visual showcase column */}
-          <div className="lg:col-span-7 grid grid-cols-2 gap-4">
-            <div className="col-span-2 bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A] p-3 flex flex-col">
-              <div className="aspect-[16/9] w-full overflow-hidden bg-[#EBEBE4] dark:bg-[#222220]">
+          {/* Right 3D Viewport-Style Asset Showcase */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            <div className="bg-[#181C20] border border-[#2A2F35] text-[#F5F5F0] flex flex-col overflow-hidden">
+              {/* Viewport Toolbar */}
+              <div className="px-4 py-2.5 border-b border-[#2A2F35] bg-[#121518] flex flex-wrap items-center justify-between gap-2 font-ui text-[11px]">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#F5C542]" />
+                  <span className="font-semibold tracking-wider text-neutral-200">
+                    IGS VIEWPORT // {featuredAsset.code}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 text-neutral-400">
+                  <span>{featuredAsset.lod}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{featuredAsset.textures}</span>
+                </div>
+              </div>
+
+              {/* Active 16:9 Viewport Render */}
+              <div className="aspect-[16/9] w-full overflow-hidden bg-[#1D2227]">
                 <SafeImage
-                  src="/src/assets/images/model_indian_autorickshaw_1797010335910.jpg"
-                  alt="Mumbai Metro Auto Rickshaw 3D Studio Reference"
+                  src={featuredAsset.src}
+                  alt={featuredAsset.alt}
                   className="w-full h-full object-cover"
-                  fallbackLabel="Mumbai Metro Auto Rickshaw"
+                  fallbackLabel={featuredAsset.title}
                 />
               </div>
-              <div className="flex items-center justify-between pt-3 px-1 font-ui text-xs">
-                <span className="font-medium text-[#171717] dark:text-[#F5F5F0]">
-                  Mumbai Metro Auto Rickshaw (RE-3W)
-                </span>
-                <span className="text-neutral-500 dark:text-neutral-400">
-                  Vehicle · 78k tris · Reference Sheet
-                </span>
+
+              {/* Viewport Telemetry Footer */}
+              <div className="px-4 py-3 border-t border-[#2A2F35] bg-[#121518] flex flex-wrap items-center justify-between gap-2 font-ui text-xs">
+                <span className="font-semibold text-[#F5F5F0]">{featuredAsset.title}</span>
+                <div className="flex flex-wrap items-center gap-3 text-neutral-400 tabular-nums">
+                  <span>{featuredAsset.tris}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{featuredAsset.verts}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#F5C542]">{featuredAsset.dimensions}</span>
+                </div>
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A] p-3 flex flex-col">
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#EBEBE4] dark:bg-[#222220]">
-                <SafeImage
-                  src="/src/assets/images/model_indian_motorcycle_1797010335897.jpg"
-                  alt="Classic 350 Single-Cylinder Cruiser Reference"
-                  className="w-full h-full object-cover"
-                  fallbackLabel="Classic 350 Cruiser"
-                />
-              </div>
-              <div className="pt-2.5 px-1 font-ui text-xs text-neutral-600 dark:text-neutral-400 truncate">
-                Classic 350 Cruiser · Vehicle
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-[#1A1A18] border border-[#E5E5E5] dark:border-[#2D2D2A] p-3 flex flex-col">
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#EBEBE4] dark:bg-[#222220]">
-                <SafeImage
-                  src="/src/assets/images/model_indian_jharokha_1797010335885.jpg"
-                  alt="Jaipur Sandstone Jharokha Balcony Reference"
-                  className="w-full h-full object-cover"
-                  fallbackLabel="Jaipur Jharokha Balcony"
-                />
-              </div>
-              <div className="pt-2.5 px-1 font-ui text-xs text-neutral-600 dark:text-neutral-400 truncate">
-                Jaipur Jharokha Balcony · Architecture
-              </div>
+            {/* Dual Asset Selector Cards (Image1 & Image2) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {HERO_SHOWCASE.map((item) => {
+                const selected = item.id === featuredAsset.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveShowcase(item.id)}
+                    aria-pressed={selected}
+                    className={`text-left border p-2.5 transition-colors cursor-pointer bg-white dark:bg-[#15181B] ${
+                      selected
+                        ? 'border-[#171717] dark:border-[#F5C542] ring-1 ring-[#171717] dark:ring-[#F5C542]'
+                        : 'border-[#E5E5E5] dark:border-[#24282D] hover:border-neutral-400 dark:hover:border-neutral-500'
+                    }`}
+                  >
+                    <div className="aspect-[16/9] w-full overflow-hidden bg-[#1D2227] mb-2.5">
+                      <SafeImage
+                        src={item.src}
+                        alt={item.alt}
+                        className="w-full h-full object-cover"
+                        fallbackLabel={item.title}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 font-ui text-xs">
+                      <span className="font-semibold text-[#171717] dark:text-[#F5F5F0] truncate">
+                        {item.code}
+                      </span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0 tabular-nums">
+                        {item.tris}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 font-ui text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                      {item.textures} · {item.dimensions}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

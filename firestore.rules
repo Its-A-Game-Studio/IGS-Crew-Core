@@ -46,9 +46,16 @@ service cloud.firestore {
       return get(memberPath(request.auth.uid)).data;
     }
 
+    function hasAcceptedInvite(member) {
+      let invite = get(/databases/$(database)/documents/invites/$(member.inviteId));
+      return invite != null && invite.data.status == 'accepted'
+        && invite.data.acceptedBy == request.auth.uid;
+    }
+
     function isActiveMember() {
       return isBootstrappedOwner()
-        || (hasMemberDoc() && currentMember().active == true);
+        || (hasMemberDoc() && currentMember().active == true
+          && (currentMember().role == 'owner' || hasAcceptedInvite(currentMember())));
     }
 
     function isOwner() {
@@ -58,12 +65,12 @@ service cloud.firestore {
 
     function isManagerOrOwner() {
       return isBootstrappedOwner()
-        || (hasMemberDoc() && currentMember().active == true && currentMember().role in ['owner', 'manager']);
+        || (isActiveMember() && currentMember().role in ['owner', 'manager']);
     }
 
     function matchesActualRole(role) {
       return (isOwner() && role == 'owner')
-        || (hasMemberDoc() && currentMember().active == true && currentMember().role == role);
+        || (isActiveMember() && hasMemberDoc() && currentMember().role == role);
     }
 
     // 3. Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
@@ -280,7 +287,10 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isOwner() && isValidId(userId) && userId != request.auth.uid;
+      allow delete: if isOwner() && isValidId(userId) && userId != request.auth.uid
+        && existing().role != 'owner'
+        && !existsAfter(/databases/$(database)/documents/invites/$(existing().inviteId))
+        && !existsAfter(/databases/$(database)/documents/memberPrivate/$(userId));
     }
 
     // /memberPrivate/{userId} — Strict PII Isolation
@@ -366,7 +376,10 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(inviteId) && (
-        isOwner() || (isManagerOrOwner() && existing().role == 'modeler')
+        (existing().status != 'accepted' && (isOwner() || (isManagerOrOwner() && existing().role == 'modeler')))
+        || (isOwner() && existing().status == 'accepted'
+          && existing().acceptedBy != request.auth.uid
+          && !existsAfter(memberPath(existing().acceptedBy)))
       );
     }
 
@@ -414,12 +427,12 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTo', 'assignedToName', 'updatedAt'])
           )
           ||
-          // Action 3: Assigned Modeler updates progress or submits for review (Terminal State Locked)
+          // Action 3: Assigned Modeler updates progress. Only the Drive service submits final files.
           (
             isActiveMember()
             && existing().assignedTo == request.auth.uid
             && existing().status in ['In Progress', 'Revision Requested']
-            && incoming().status in ['In Progress', 'Revision Requested', 'Under Review']
+            && incoming().status in ['In Progress', 'Revision Requested']
             && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'status', 'updatedAt'])
           )
           ||
@@ -496,6 +509,7 @@ service cloud.firestore {
           && isValidId(modelId)
           && isValidId(updateId)
           && isValidProgressUpdate(incoming(), modelId)
+          && incoming().type != 'Final Submission'
           && incoming().authorId == request.auth.uid
           && matchesActualRole(incoming().authorRole)
           && incoming().createdAt == request.time
@@ -512,6 +526,7 @@ service cloud.firestore {
         allow update: if false;
 
         allow delete: if isActiveMember()
+          && !('attachment' in existing())
           && isValidId(modelId)
           && isValidId(updateId)
           && exists(/databases/$(database)/documents/models/$(modelId))
