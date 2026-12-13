@@ -92,23 +92,28 @@ function submit(request, uid, path) {
   const artist = memberFor(uid);
   canSubmit(task.data, artist);
   const {fileName:original, textures, payload, note, imageUrl} = request;
-  requireStudio(typeof original === 'string' && /^[^\\/\x00-\x1f]{1,120}\.glb$/i.test(original), 'Choose a GLB file.');
+  requireStudio(typeof original === 'string' && /^[^\\/\x00-\x1f]{1,120}\.(glb|fbx)$/i.test(original), 'Choose a GLB or FBX file.');
+  const isFbx = /\.fbx$/i.test(original);
   requireStudio(typeof note === 'string' && note.length <= 1500 && typeof imageUrl === 'string' &&
     imageUrl.length <= 350000 && (!imageUrl || /^data:image\/(jpeg|png|webp);base64,/.test(imageUrl)), 'Invalid submission notes or screenshot.');
   requireStudio(typeof payload === 'string' && payload.length <= Math.ceil(maxGlbBytes/3)*4, 'Maximum file size is 2 MB.');
   const bytes = Utilities.base64Decode(payload);
   let stats;
-  try { stats = inspectGlb(bytes, part => Utilities.newBlob(part).getDataAsString('UTF-8')); }
-  catch (_) { requireStudio(false, 'Invalid GLB. Check size, UVs and embedded textures.'); }
+  try {
+    const decode = part => Utilities.newBlob(part).getDataAsString('UTF-8');
+    stats = isFbx ? inspectFbx(bytes, decode) : inspectGlb(bytes, decode);
+  } catch (_) {
+    requireStudio(false, isFbx ? 'Invalid FBX file. Check size and format.' : 'Invalid GLB. Check size, UVs and embedded textures.');
+  }
   requireStudio(request.confirmed === true && Array.isArray(textures) && textures.length === stats.textures.length &&
     textures.every(validTextureName), 'Confirm a real name for every texture.');
   checkFolder();
   const id = Utilities.getUuid();
   const folder = artistFolder(uid,artist.displayName);
-  const fileName = modelName(task.data.name,artist.displayName,versions(path).length+1);
+  const fileName = modelName(task.data.name,artist.displayName,versions(path).length+1,isFbx ? '.fbx' : '.glb');
   const file = Drive.Files.create({
     name:fileName, parents:[folder], appProperties:{modelId:request.modelId, submission:id}
-  }, Utilities.newBlob(bytes,'model/gltf-binary',fileName), {supportsAllDrives:true,fields:'id'});
+  }, Utilities.newBlob(bytes,isFbx ? 'application/octet-stream' : 'model/gltf-binary',fileName), {supportsAllDrives:true,fields:'id'});
   let commitStarted = false;
   try {
     const member = memberFor(uid);

@@ -32,44 +32,49 @@ function Atlas({ building, pick, select }: {
   const [overlay, setOverlay] = useState(true);
   const [zoom, setZoom] = useState(1);
   const { surface, uv } = pick;
-  const image = surface.material.map!.image as ImageBitmap | HTMLImageElement;
-  useEffect(() => paintAtlas(canvas.current!, surface, overlay), [surface, overlay]);
+  const image = surface.material.map?.image as ImageBitmap | HTMLImageElement | undefined;
   useEffect(() => {
-    const el = canvas.current!;
+    if (canvas.current && image) paintAtlas(canvas.current, surface, overlay);
+  }, [surface, overlay, image]);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el || !image) return;
     const parent = el.parentElement!.parentElement!;
     parent.scrollTo(el.offsetWidth * (uv?.x ?? .5) - parent.clientWidth / 2,
       el.offsetHeight * (uv?.y ?? .5) - parent.clientHeight / 2);
-  }, [pick, zoom]);
+  }, [pick, zoom, image]);
   return <aside className="p-5 min-w-0">
     <div className="flex justify-between items-center gap-2">
       <h2 className="font-bold text-lg">Texture atlas</h2>
-      <button className={button} aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>UV lines</button>
+      {image && <button className={button} aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>UV lines</button>}
     </div>
     <select className="mt-4 w-full border border-current/20 p-2 text-sm bg-white dark:bg-[#1a1a18]"
       aria-label="Material and texture" value={building.surfaces.indexOf(surface)}
       onChange={e => select({ surface: building.surfaces[Number(e.target.value)] })}>
       {building.surfaces.map(({material}, i) =>
-        <option key={material.uuid} value={i}>{material.name} · {material.map!.name}</option>)}
+        <option key={material.uuid} value={i}>{material.name || `Material ${i + 1}`} · {material.map?.name || 'No texture'}</option>)}
     </select>
-    <div className="mt-3 overflow-auto bg-[#232426] max-h-[420px]" style={{aspectRatio: image.width / image.height}}>
-      <div className="relative" style={{width: zoom * 100 + '%'}}>
-        <canvas ref={canvas} className="w-full block" aria-label="Texture and UV mapping" />
-        {uv && <span className="absolute -translate-1/2 size-4 rounded-full border-[3px] border-white ring-2 ring-black bg-red-500"
-          style={{ left: uv.x * 100 + '%', top: uv.y * 100 + '%' }} />}
+    {image ? <>
+      <div className="mt-3 overflow-auto bg-[#232426] max-h-[420px]" style={{aspectRatio: image.width / image.height}}>
+        <div className="relative" style={{width: zoom * 100 + '%'}}>
+          <canvas ref={canvas} className="w-full block" aria-label="Texture and UV mapping" />
+          {uv && <span className="absolute -translate-1/2 size-4 rounded-full border-[3px] border-white ring-2 ring-black bg-red-500"
+            style={{ left: uv.x * 100 + '%', top: uv.y * 100 + '%' }} />}
+        </div>
       </div>
-    </div>
-    <div className="flex items-center justify-between gap-2 mt-3 text-xs">
-      <span>{image.width} × {image.height} px</span>
-      <div>{[1,2,4].map(n => <button className={button} key={n} aria-pressed={zoom === n}
-        onClick={() => setZoom(n)}>{n}×</button>)}</div>
-    </div>
-    <p className="mt-3 text-sm" aria-live="polite">{uv
-      ? 'Selected point · U ' + uv.x.toFixed(3) + '   V ' + uv.y.toFixed(3)
-      : 'Click the model to locate a surface on its atlas.'}</p>
+      <div className="flex items-center justify-between gap-2 mt-3 text-xs">
+        <span>{image.width} × {image.height} px</span>
+        <div>{[1,2,4].map(n => <button className={button} key={n} aria-pressed={zoom === n}
+          onClick={() => setZoom(n)}>{n}×</button>)}</div>
+      </div>
+      <p className="mt-3 text-sm" aria-live="polite">{uv
+        ? 'Selected point · U ' + uv.x.toFixed(3) + '   V ' + uv.y.toFixed(3)
+        : 'Click the model to locate a surface on its atlas.'}</p>
+    </> : <p className="mt-4 text-sm opacity-75">No texture atlas embedded on this material (untextured mesh).</p>}
   </aside>;
 }
 
-export default function InfoView({ source }: { source?: string }) {
+export default function InfoView({ source, format = 'glb' }: { source?: string; format?: 'glb' | 'fbx' }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<ReturnType<typeof createInspector> | null>(null);
   const [models, setModels] = useState<Building[]>([]);
@@ -93,7 +98,7 @@ export default function InfoView({ source }: { source?: string }) {
     let active = true;
     async function init() {
       const instance = viewer.current = createInspector(canvas.current!, select);
-      const buildings = await instance.load(source);
+      const buildings = await instance.load(source, format);
       if (active) {
         setModels(buildings);
         instance.show(buildings[0]);
@@ -103,7 +108,7 @@ export default function InfoView({ source }: { source?: string }) {
       if (active) { console.error(err); setError(true); }
     });
     return () => { active = false; viewer.current?.dispose(); viewer.current = null; };
-  }, [attempt, source]);
+  }, [attempt, source, format]);
 
   return <div className={source ? "font-ui" : "max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-8 font-ui"}>
     {!source && <div className="flex flex-wrap items-center justify-between gap-4 mb-5">

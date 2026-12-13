@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
-import { inspectGlb, maxGlbBytes, validTextureName } from '../lib/glb';
+import { inspectFbx, inspectGlb, maxGlbBytes, validTextureName } from '../lib/glb';
 import type { ProgressUpdate } from '../types/models';
 
 const Viewer = lazy(() => import('./InfoView'));
@@ -31,18 +31,19 @@ async function drive(data: Record<string, unknown>) {
   return response;
 }
 
-function inspect(bytes: Uint8Array) {
-  return inspectGlb(bytes, (data: Uint8Array) => new TextDecoder().decode(data));
+function inspect(bytes: Uint8Array, isFbx = false) {
+  const decode = (data: Uint8Array) => new TextDecoder().decode(data);
+  return isFbx ? inspectFbx(bytes, decode) : inspectGlb(bytes, decode);
 }
 
-function Preview({ file }: { file: Blob }) {
+function Preview({ file, format = 'glb' }: { file: Blob; format?: 'glb' | 'fbx' }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const href = URL.createObjectURL(file);
     setUrl(href);
     return () => URL.revokeObjectURL(href);
   }, [file]);
-  return url ? <Suspense fallback={<p>Preparing 3D preview...</p>}><Viewer key={url} source={url} /></Suspense> : null;
+  return url ? <Suspense fallback={<p>Preparing 3D preview...</p>}><Viewer key={url} source={url} format={format} /></Suspense> : null;
 }
 
 type Attachment = NonNullable<ProgressUpdate['attachment']>;
@@ -57,9 +58,10 @@ export function SubmissionForm({ modelId, note, imageUrl, isUpdate = false, busy
   async function choose(file: File) {
     setError(''); setSelection(undefined); setConfirmed(false); setPreview(false); setReading(true);
     try {
-      if (!/^[^\\/]{1,120}\.glb$/i.test(file.name) || file.size > maxGlbBytes)
-        throw new Error('Choose a .glb file up to 2 MB with a name of 120 characters or fewer.');
-      const stats = inspect(new Uint8Array(await file.arrayBuffer()));
+      if (!/^[^\\/]{1,120}\.(glb|fbx)$/i.test(file.name) || file.size > maxGlbBytes)
+        throw new Error('Choose a .glb or .fbx file up to 2 MB with a name of 120 characters or fewer.');
+      const isFbx = /\.fbx$/i.test(file.name);
+      const stats = inspect(new Uint8Array(await file.arrayBuffer()), isFbx);
       const detected = stats.textures as string[];
       setSelection({ file, info: { ...stats, fileName: file.name, size: file.size, detected,
         textures: detected.map(name => validTextureName(name) ? name : '') } });
@@ -89,40 +91,45 @@ export function SubmissionForm({ modelId, note, imageUrl, isUpdate = false, busy
   return <fieldset disabled={busy || reading} className="border-t border-current/15 pt-4 space-y-3 text-sm">
     <div className="flex items-center justify-between gap-2">
       <strong>{isUpdate ? 'Update submitted work' : 'Final submission'}</strong>
-      <label className={button}>{info ? 'Replace file' : 'Choose GLB'}
-        <input className="sr-only" type="file" accept=".glb" onChange={e => {
+      <label className={button}>{info ? 'Replace file' : 'Choose GLB / FBX'}
+        <input className="sr-only" type="file" accept=".glb,.fbx" onChange={e => {
           const file = e.target.files?.[0]; e.target.value = ''; if (file) void choose(file);
         }} />
       </label>
     </div>
-    <p className="text-xs opacity-80">2 MB maximum · Embed textures and UVs · Each revision saves a new file</p>
+    <div className="text-xs opacity-85 space-y-1 border-l-2 border-accent pl-3 py-0.5">
+      <p><strong>Export guide:</strong> Export as <strong>.glb</strong> whenever possible so it previews directly on the web; use <strong>.fbx</strong> only if .glb isn&apos;t possible.</p>
+      <p><strong>Keep materials, skip textures:</strong> Do not embed textures in the model — it adds unnecessary size. Keep your material slots assigned; textures will be applied in Unity (2 MB max · each revision saves a new file).</p>
+    </div>
     {!configured && <p className="text-amber-800 dark:text-amber-300" role="status">
       {import.meta.env.MODE === 'sandbox' ? 'Sandbox preview only. Drive uploads are off.' :
         'Studio Drive setup pending. You can inspect files locally.'}</p>}
     {selection && info && <>
       <div className="flex flex-wrap items-center gap-3">
         <strong className="break-all">{info.fileName}</strong>
-        <span>{(info.size / 1048576).toFixed(2)} MB · {info.triangles} triangles · {info.materials} materials</span>
+        <span>{(info.size / 1048576).toFixed(2)} MB · {/\.fbx$/i.test(info.fileName) ? 'FBX model' : `${info.triangles} triangles · ${info.materials} materials`}</span>
         <button type="button" className={button} onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : '3D preview'}</button>
         <button type="button" className="underline cursor-pointer" onClick={() => setSelection(undefined)}>Remove</button>
       </div>
       {(info.triangles > 6000 || info.materials > 3) && <p className="text-amber-700 dark:text-amber-300">
         Above the building guideline of 6,000 triangles or 3 materials. Check this task’s budget.</p>}
-      {preview && <Preview file={selection.file} />}
+      {preview && <Preview file={selection.file} format={/\.fbx$/i.test(info.fileName) ? 'fbx' : 'glb'} />}
       <datalist id="studio-textures">{known.map(name => <option key={name} value={name} />)}</datalist>
-      <p className="font-semibold">Textures used</p>
-      {info.textures.map((value, i) => <label key={i} className="grid grid-cols-2 items-center gap-2">
-        <span className="truncate">{info.detected[i] || 'Unnamed image ' + (i+1)}</span>
-        <input value={value} maxLength={100} list="studio-textures" placeholder="Enter atlas name"
-          className="border border-current/25 px-2 py-1.5 min-w-0 bg-white dark:bg-[#1A1A18]"
-          onChange={e => {
-            const textures = [...info.textures]; textures[i] = e.target.value;
-            setSelection({ ...selection, info: { ...info, textures } }); setConfirmed(false);
-          }} />
-      </label>)}
+      {info.textures.length > 0 ? <>
+        <p className="font-semibold">Textures used</p>
+        {info.textures.map((value, i) => <label key={i} className="grid grid-cols-2 items-center gap-2">
+          <span className="truncate">{info.detected[i] || 'Unnamed image ' + (i+1)}</span>
+          <input value={value} maxLength={100} list="studio-textures" placeholder="Enter atlas name"
+            className="border border-current/25 px-2 py-1.5 min-w-0 bg-white dark:bg-[#1A1A18]"
+            onChange={e => {
+              const textures = [...info.textures]; textures[i] = e.target.value;
+              setSelection({ ...selection, info: { ...info, textures } }); setConfirmed(false);
+            }} />
+        </label>)}
+      </> : <p className="text-xs opacity-80">No embedded textures (recommended for Unity pipeline).</p>}
       <label className="flex gap-2 items-center"><input type="checkbox" checked={confirmed}
         disabled={!info.textures.every(validTextureName)} onChange={e => setConfirmed(e.target.checked)} />
-        I confirm these are the actual texture names.</label>
+        {info.textures.length > 0 ? 'I confirm these are the actual texture names.' : 'I confirm this model is ready for review (no embedded textures).'}</label>
       <button type="button" className={button + ' bg-accent text-ink'} disabled={!confirmed || !configured || busy}
         onClick={() => void submit()}>{busy ? 'Saving...' : isUpdate ? 'Update Submission' : 'Submit for Review'}</button>
     </>}
@@ -132,6 +139,7 @@ export function SubmissionForm({ modelId, note, imageUrl, isUpdate = false, busy
 
 export function SubmissionFile({ update, version }: {update: ProgressUpdate; version: number}) {
   const info = update.attachment!;
+  const isFbx = /\.fbx$/i.test(info.fileName);
   const [model, setModel] = useState<Blob>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -145,8 +153,8 @@ export function SubmissionFile({ update, version }: {update: ProgressUpdate; ver
         const data = await drive({action:'download', modelId:update.modelId, id:update.id});
         const bytes = Uint8Array.from(atob(data.payload), c => c.charCodeAt(0));
         if (bytes.length !== info.size) throw new Error('File size mismatch.');
-        inspect(bytes);
-        cache.current = new Blob([bytes], { type: 'model/gltf-binary' });
+        inspect(bytes, isFbx);
+        cache.current = new Blob([bytes], { type: isFbx ? 'application/octet-stream' : 'model/gltf-binary' });
       }
       if (download) {
         const link = document.createElement('a');
@@ -159,14 +167,15 @@ export function SubmissionFile({ update, version }: {update: ProgressUpdate; ver
   }
   return <section className="mt-3 border-l-2 border-accent pl-4 space-y-2 text-sm">
     <strong className="break-all">V{version} · {info.fileName}</strong>
-    <p>{(info.size / 1048576).toFixed(2)} MB · {info.triangles} triangles · {info.materials} materials</p>
-    <div className="flex flex-wrap gap-2">{info.textures.map((name,i) =>
-      <span key={i} title={info.detected[i]} className="bg-neutral-500/10 px-2 py-1 break-all">{name}</span>)}</div>
+    <p>{(info.size / 1048576).toFixed(2)} MB · {isFbx ? 'FBX model' : `${info.triangles} triangles · ${info.materials} materials`}</p>
+    <div className="flex flex-wrap gap-2">{info.textures.length > 0 ? info.textures.map((name,i) =>
+      <span key={i} title={info.detected[i]} className="bg-neutral-500/10 px-2 py-1 break-all">{name}</span>)
+      : <span className="bg-neutral-500/10 px-2 py-1">Untextured</span>}</div>
     <div className="flex gap-2"><button type="button" className={button} disabled={busy}
       onClick={() => void open(false)}>{model ? 'Close preview' : '3D preview'}</button>
-      <button type="button" className={button} disabled={busy} onClick={() => void open(true)}>Download GLB</button></div>
+      <button type="button" className={button} disabled={busy} onClick={() => void open(true)}>Download {isFbx ? 'FBX' : 'GLB'}</button></div>
     {busy && <p>Reading from Studio Drive...</p>}
     {error && <p role="alert">{error}</p>}
-    {model && <Preview file={model} />}
+    {model && <Preview file={model} format={isFbx ? 'fbx' : 'glb'} />}
   </section>;
 }

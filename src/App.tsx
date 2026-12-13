@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import studioLogo from './assets/images/igs-logo.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
@@ -28,7 +29,7 @@ function ModelboardShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F5F0] text-[#171717] dark:bg-[#111110] dark:text-[#F5F5F0] flex flex-col transition-colors duration-150">
+    <div className="flex-1 bg-[#F5F5F0] text-[#171717] dark:bg-[#111110] dark:text-[#F5F5F0] flex flex-col transition-colors duration-150">
       <TopBar
         activeSection={activeSection}
         onNavigate={handleNavigate}
@@ -86,6 +87,10 @@ export default function App() {
           <ModelboardShell />
         </WorkspaceProvider>
       </ErrorBoundary>
+      <footer className="flex items-center justify-center gap-2 py-3 font-ui text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-600 dark:text-neutral-400">
+        <img src={studioLogo} alt="" width="30" height="20" className="rounded-sm" />
+        Its A Game Studio
+      </footer>
     </ThemeProvider>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import studioLogo from '../assets/images/igs-logo.png';
 import { ArrowRight, Lock, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useTheme } from '../context/ThemeContext';
@@ -50,7 +51,7 @@ export function AuthGate() {
 
   if (accessState === 'loading') {
     return (
-      <div className="min-h-screen bg-[#F5F5F0] dark:bg-[#111110] flex items-center justify-center p-6">
+      <div className="flex-1 bg-[#F5F5F0] dark:bg-[#111110] flex items-center justify-center p-6">
         <div className="w-full max-w-sm border border-[#E5E5E5] dark:border-[#2D2D2A] bg-white dark:bg-[#1A1A18] p-8">
           <div className="font-ui text-sm font-bold tracking-[0.14em] text-[#171717] dark:text-[#F5F5F0] mb-3">
             MODELBOARD
@@ -68,7 +69,7 @@ export function AuthGate() {
 
   if (accessState === 'pending_invite' && pendingInvite) {
     return (
-      <div className="min-h-screen bg-[#F5F5F0] dark:bg-[#111110] flex items-center justify-center p-6">
+      <div className="flex-1 bg-[#F5F5F0] dark:bg-[#111110] flex items-center justify-center p-6">
         <div className="w-full max-w-lg bg-white dark:bg-[#1A1A18] border border-[#171717] dark:border-[#2D2D2A] p-8 md:p-10">
           <div className="flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2D2D2A] pb-4 mb-6">
             <span className="font-ui text-sm font-bold tracking-[0.14em] text-[#171717] dark:text-[#F5F5F0]">
@@ -145,7 +146,7 @@ export function AuthGate() {
 
   if (accessState === 'uninvited' || accessState === 'deactivated') {
     return (
-      <div className="min-h-screen bg-[#F5F5F0] dark:bg-[#111110] flex items-center justify-center p-6">
+      <div className="flex-1 bg-[#F5F5F0] dark:bg-[#111110] flex items-center justify-center p-6">
         <div className="w-full max-w-lg bg-white dark:bg-[#1A1A18] border border-[#171717] dark:border-[#2D2D2A] p-8 md:p-10">
           <div className="flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2D2D2A] pb-4 mb-6">
             <span className="font-ui text-sm font-bold tracking-[0.14em] text-[#171717] dark:text-[#F5F5F0]">
@@ -192,12 +193,12 @@ export function AuthGate() {
 
   // Signed-out Game Dev & 3D Modeler Studio Hero
   return (
-    <div className="min-h-screen bg-[#F5F5F0] text-[#171717] dark:bg-[#0E1012] dark:text-[#F5F5F0] flex flex-col">
+    <div className="flex-1 bg-[#F5F5F0] text-[#171717] dark:bg-[#0E1012] dark:text-[#F5F5F0] flex flex-col">
       <header className="w-full border-b border-[#E5E5E5] dark:border-[#24282D] bg-[#F5F5F0]/95 dark:bg-[#0E1012]/95 backdrop-blur-sm">
         <div className="max-w-[1400px] mx-auto px-6 md:px-10 h-16 flex items-center justify-between gap-6">
           <div className="flex items-center gap-3.5">
             <img
-              src="/src/assets/images/igs-logo.png"
+              src={studioLogo}
               alt="Its A Game Studio"
               className="h-10 w-auto object-contain bg-[#141414] px-2 py-1 border border-[#2A2F35]"
             />

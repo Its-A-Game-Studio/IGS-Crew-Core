@@ -1,6 +1,6 @@
 function cleanLabel(value, fallback) {
   return String(value || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim()
-    .replace(/\.glb$/i,'').replace(/^[. ]+|[. ]+$/g,'') || fallback;
+    .replace(/\.(glb|fbx)$/i,'').replace(/^[. ]+|[. ]+$/g,'') || fallback;
 }
 function children(parent, folders) {
   const items = [];
@@ -51,8 +51,8 @@ function listRecords(path) {
 function versions(path) {
   return listRecords(path+'/submissionFiles').sort((a,b)=>a.createTime.localeCompare(b.createTime));
 }
-function modelName(title, artist, revision) {
-  return [cleanLabel(title,'Model'),cleanLabel(artist,'Artist'),'V'+String(revision).padStart(2,'0')].join(' - ')+'.glb';
+function modelName(title, artist, revision, ext) {
+  return [cleanLabel(title,'Model'),cleanLabel(artist,'Artist'),'V'+String(revision).padStart(2,'0')].join(' - ')+(ext || '.glb');
 }
 function validParent(file, record) {
   const parent = file.parents?.[0];
@@ -80,7 +80,8 @@ function organizeStudio() {
     requireStudio(index>=0,'No matching version.');
     const artist = members.find(d => d.fields.uid.stringValue===record.authorId)?.fields.displayName.stringValue || update.data.authorName;
     const folder = artistFolder(record.authorId,artist);
-    const name = modelName(readDoc(path).data.name,artist,index+1);
+    const ext = /\.fbx$/i.test(String(update.data.attachment.fileName || '')) ? '.fbx' : '.glb';
+    const name = modelName(readDoc(path).data.name,artist,index+1,ext);
     const writes = [{update:{name:database+'/'+updatePath,fields:fields({attachment:{fileName:name}})},
       updateMask:{fieldPaths:['attachment.fileName']},currentDocument:{updateTime:update.updateTime}}];
     requireStudio(firestore(':commit',{writes}).getResponseCode()===200,'Could not update file label.');

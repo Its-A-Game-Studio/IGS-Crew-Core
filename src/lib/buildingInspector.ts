@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 import js from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url';
@@ -100,9 +101,9 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
     ray.setFromCamera(new T.Vector2(2 * (e.clientX - rect.left) / rect.width - 1,
       1 - 2 * (e.clientY - rect.top) / rect.height), camera);
     const hit = ray.intersectObjects(current.surfaces, false)[0];
-    if (hit?.uv) {
+    if (hit) {
       const surface = hit.object as Surface;
-      select({ surface, uv: surface.material.map!.transformUv(hit.uv) });
+      select({ surface, uv: hit.uv && surface.material.map ? surface.material.map.transformUv(hit.uv) : undefined });
     }
   }
   canvas.addEventListener('pointerdown', down);
@@ -120,20 +121,29 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
 
   return {
     reset,
-    async load(source?: string) {
-      const loader = new GLTFLoader().setDRACOLoader(draco);
-      const gltf = await loader.loadAsync(source || import.meta.env.BASE_URL + 'buildings.glb').finally(() => draco.dispose());
-      for (const root of source ? [gltf.scene] : [...gltf.scene.children]) {
+    async load(source?: string, format: 'glb' | 'fbx' = 'glb') {
+      let roots: T.Object3D[];
+      if (source && format === 'fbx') {
+        const fbx = await new FBXLoader().loadAsync(source);
+        roots = [fbx];
+      } else {
+        const loader = new GLTFLoader().setDRACOLoader(draco);
+        const gltf = await loader.loadAsync(source || import.meta.env.BASE_URL + 'buildings.glb').finally(() => draco.dispose());
+        roots = source ? [gltf.scene] : [...gltf.scene.children];
+      }
+      for (const root of roots) {
         const surfaces: Surface[] = [];
         let triangles = 0;
         root.traverse(mesh => {
-          if (!(mesh instanceof T.Mesh) || !mesh.geometry.attributes.uv) return;
-          if (!mesh.material.map) mesh.material.map = mesh.material.normalMap || mesh.material.emissiveMap || mesh.material.roughnessMap || mesh.material.aoMap;
-          if (!mesh.material.map) return;
+          if (!(mesh instanceof T.Mesh)) return;
+          if (Array.isArray(mesh.material)) mesh.material = mesh.material[0];
+          if (!source && !mesh.geometry.attributes.uv) return;
+          if (mesh.material && !mesh.material.map) mesh.material.map = mesh.material.normalMap || mesh.material.emissiveMap || mesh.material.roughnessMap || mesh.material.aoMap;
+          if (!source && !mesh.material?.map) return;
           surfaces.push(mesh as Surface);
           triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
           // These atlases use cutouts for balconies and grilles.
-          if (mesh.material.transparent) {
+          if (mesh.material?.transparent) {
             mesh.material.transparent = false;
             mesh.material.alphaTest = 0.45;
             mesh.material.depthWrite = true;
@@ -142,7 +152,7 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
         if (surfaces.length) buildings.push({ root, surfaces, triangles });
       }
       if (disposed) { releaseModels(); return []; }
-      if (!buildings.length) throw new Error('No textured geometry');
+      if (!buildings.length) throw new Error('No 3D geometry found');
       return buildings;
     },
     show(building: Building) {

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { inspectGlb, validTextureName, maxGlbBytes } from '../src/lib/glb.js';
+import { inspectGlb, inspectFbx, validTextureName, maxGlbBytes } from '../src/lib/glb.js';
 
 const file = readFileSync('public/buildings.glb');
 const parse = bytes => inspectGlb(bytes, data => Buffer.from(data).toString());
@@ -119,4 +119,30 @@ test('artist folder reuse, collisions, legacy downloads and task version numberi
   assert.equal(state.fileName,'Task - artist - V03.glb');
   assert.equal(state.writes[2].update.fields.message.stringValue,'Updated submission with Task - artist - V03.glb for review.');
   assert.equal(state.writes[3].update.fields.status.stringValue,'Under Review');
+});
+
+test('untextured GLB files can be inspected and submitted', () => {
+  const carFile = readFileSync('public/CarSizeRef.glb');
+  const carStats = parse(carFile);
+  assert.equal(carStats.textures.length, 0);
+  assert.ok(carStats.triangles > 0);
+  const { state, request, submit } = setup();
+  request.payload = carFile.toString('base64');
+  request.textures = [];
+  submit();
+  assert.equal(state.uploaded, 1);
+});
+
+test('FBX binary files can be validated and submitted alongside GLB', () => {
+  const fbxHeader = Buffer.concat([Buffer.from('Kaydara FBX Binary  \0', 'latin1'), Buffer.alloc(16)]);
+  const fbxStats = inspectFbx(fbxHeader, data => Buffer.from(data).toString());
+  assert.deepEqual(fbxStats, { triangles: 0, materials: 0, textures: [] });
+  assert.throws(() => inspectFbx(Buffer.from('NOT_FBX_PADDING_BYTES_123456'), data => Buffer.from(data).toString()), /Invalid/);
+  const { state, request, submit } = setup();
+  request.fileName = 'unit.fbx';
+  request.payload = fbxHeader.toString('base64');
+  request.textures = [];
+  submit();
+  assert.equal(state.fileName, 'Task - artist - V01.fbx');
+  assert.equal(state.uploaded, 1);
 });

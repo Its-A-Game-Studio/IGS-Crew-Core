@@ -12,6 +12,10 @@
 }
 
 @layer base {
+  #root {
+    @apply flex min-h-dvh flex-col;
+  }
+
   html {
     background-color: #F5F5F0;
     color: #171717;
