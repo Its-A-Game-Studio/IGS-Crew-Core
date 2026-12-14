@@ -90,6 +90,7 @@ interface WorkspaceContextValue {
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   acceptInvitation: (specialty?: string) => Promise<void>;
+  createModelBatch: (inputs: CreateModelInput[]) => Promise<string[]>;
   createModel: (input: CreateModelInput) => Promise<string>;
   claimModel: (modelId: string) => Promise<void>;
   unclaimModel: (modelId: string) => Promise<void>;
@@ -512,10 +513,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const createModel = async (input: CreateModelInput): Promise<string> => {
-    if (!currentMember) throw new Error('Not authenticated');
+  function stageModel(batch: ReturnType<typeof writeBatch>, input: CreateModelInput) {
+    if (!currentMember?.active || !['owner', 'manager'].includes(currentMember.role)) {
+      throw new Error('Task creation requires management access.');
+    }
     const modelId = generateSafeId('model');
-    const batch = writeBatch(db);
     const now = serverTimestamp();
     const cleanAssignedTo = sanitizeText(input.assignedTo, 128);
     const cleanAssignedName = cleanAssignedTo
@@ -586,13 +588,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       createdAt: now,
     });
 
+    return modelId;
+  }
+
+  const createModelBatch = async (inputs: CreateModelInput[]): Promise<string[]> => {
+    if (!inputs.length || inputs.length > 8) throw new Error('Choose up to eight tasks per batch.');
+    if (inputs.length > 1 && inputs.some(input => input.initialReferences.length !== 2)) {
+      throw new Error('Each quick task needs two images.');
+    }
+    const batch = writeBatch(db);
+    const ids = inputs.map(input => stageModel(batch, input));
     try {
       await batch.commit();
-      return modelId;
+      return ids;
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `models/${modelId}`);
+      handleFirestoreError(error, OperationType.CREATE, 'models');
     }
   };
+
+  const createModel = async (input: CreateModelInput) => (await createModelBatch([input]))[0];
 
   /**
    * Race-free atomic claim transaction preventing multiple modelers from claiming the same task.
@@ -832,6 +846,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       logout,
       acceptInvitation,
       createModel,
+      createModelBatch,
       claimModel,
       unclaimModel,
       updateModelAsManager,

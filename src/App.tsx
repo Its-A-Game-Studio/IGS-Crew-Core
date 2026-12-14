@@ -62,6 +62,10 @@ function ModelboardShell() {
       <NewModelModal
         open={newModelOpen}
         onClose={() => setNewModelOpen(false)}
+        onPublished={() => {
+          setNewModelOpen(false);
+          handleNavigate('board');
+        }}
         onCreated={(id) => {
           setNewModelOpen(false);
           setActiveSection('board');

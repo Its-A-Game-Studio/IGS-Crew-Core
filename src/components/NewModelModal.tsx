@@ -12,9 +12,12 @@ import {
   type ReferenceCategory,
 } from '../types/models';
 
+import { QuickTasks } from './QuickTasks';
+
 interface NewModelModalProps {
   open: boolean;
   onClose: () => void;
+  onPublished: () => void;
   onCreated: (modelId: string) => void;
 }
 
@@ -25,8 +28,9 @@ interface DraftReference {
   caption: string;
 }
 
-export function NewModelModal({ open, onClose, onCreated }: NewModelModalProps) {
-  const { members, createModel } = useWorkspace();
+export function NewModelModal({ open, onClose, onCreated, onPublished }: NewModelModalProps) {
+  const [quick, setQuick] = useState(false);
+  const { members, createModel, currentMember } = useWorkspace();
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ModelCategory>('Hard Surface');
@@ -43,7 +47,10 @@ export function NewModelModal({ open, onClose, onCreated }: NewModelModalProps) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!open) return null;
+  if (!open || !currentMember?.active || !['manager', 'owner'].includes(currentMember.role)) return null;
+  if (quick) return <QuickTasks onBack={() => setQuick(false)}
+    onClose={() => { setQuick(false); onClose(); }}
+    onPublished={() => { setQuick(false); onPublished(); }} />;
 
   const activeMembers = members.filter((m) => m.active);
 
@@ -151,6 +158,10 @@ export function NewModelModal({ open, onClose, onCreated }: NewModelModalProps) 
           </button>
         </div>
 
+        <button type="button" disabled={saving || uploading} onClick={() => setQuick(true)}
+          className="mx-6 mt-4 border border-current/25 py-2 text-sm font-semibold cursor-pointer hover:border-accent">
+          Quick create · Multiple tasks from image pairs
+        </button>
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-6">
           {error && (
