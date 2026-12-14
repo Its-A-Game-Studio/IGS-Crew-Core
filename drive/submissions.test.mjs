@@ -13,20 +13,20 @@ test('GLB and signed Apps Script bytes agree on six embedded images', () => {
   assert.deepEqual(stats.textures, ['Goa_Walls','NewBalcony','HighBuildings','ChandniChwok','BoardTextures','CommonProps']);
   assert.deepEqual(parse([...new Int8Array(file)]), stats);
 });
-test('blocks excess bytes, truncated content, missing UV and generic names', () => {
+test('blocks oversized or truncated files and accepts missing UVs', () => {
   assert.throws(() => parse(Buffer.alloc(maxGlbBytes + 1)), /2 MB/);
   assert.throws(() => parse(file.subarray(0, 58)));
   const modified = Buffer.from(file);
   modified.write('TEXCOORD_9', modified.indexOf('TEXCOORD_0'));
-  assert.throws(() => parse(modified), /UV0/);
+  assert.deepEqual(parse(modified), stats);
   for (const value of ['Image.001', 'Texture_01.png', '', '   ', 'material']) assert.equal(validTextureName(value), false);
 });
 
 function setup() {
   const folder = '1LsOOBG1oa8y_XENMV7lqRGcy-fDWWi2p';
   const state = {dirs:[],active:true, role:'modeler', permissions:[], assignedTo:'artist', status:'In Progress', authorId:'artist', uploaded:0, trashed:0, result:200};
-  const request = {modelId:'test', fileName:'unit.glb', textures:stats.textures, confirmed:true,
-    payload:file.toString('base64'), imageUrl:'', note:'Review', id:'submission'};
+  const request = {modelId:'test', fileName:'unit.glb',
+    payload:file.toString('base64'), id:'submission'};
   const context = {
     firebase: {projectId:'test',firestoreDatabaseId:'local'},
     Utilities: { getUuid:()=>request.id, base64Decode:v=>Buffer.from(v,'base64'), base64Encode:v=>v.toString('base64'),
@@ -64,12 +64,11 @@ test('new file, private record and atomic task status update',()=>{
   assert.throws(download,/another artist/);
   state.role='manager';state.authorId='artist';assert.equal(download().payload, request.payload);
 });
-test('wrong assignment, paused member, missing confirmation, public folder and closed status never upload',()=>{
+test('wrong assignment, paused member, public folder and closed status never upload',()=>{
   const {state,submit,request}=setup();
   state.assignedTo='other';assert.throws(submit,/assigned/);
   state.assignedTo='artist';state.active=false;assert.throws(submit,/Active/);
-  state.active=true;request.confirmed=false;assert.throws(submit,/Confirm/);
-  request.confirmed=true;state.permissions=[{type:'anyone'}];assert.throws(submit,/Restricted/);
+  state.active=true;state.permissions=[{type:'anyone'}];assert.throws(submit,/Restricted/);
   state.permissions=[];state.owner=false;assert.throws(submit,/owner account/);state.owner=true;state.status='Completed';assert.throws(submit,/not open/);
   assert.equal(state.uploaded,0);
 });
@@ -128,7 +127,6 @@ test('untextured GLB files can be inspected and submitted', () => {
   assert.ok(carStats.triangles > 0);
   const { state, request, submit } = setup();
   request.payload = carFile.toString('base64');
-  request.textures = [];
   submit();
   assert.equal(state.uploaded, 1);
 });
@@ -141,7 +139,6 @@ test('FBX binary files can be validated and submitted alongside GLB', () => {
   const { state, request, submit } = setup();
   request.fileName = 'unit.fbx';
   request.payload = fbxHeader.toString('base64');
-  request.textures = [];
   submit();
   assert.equal(state.fileName, 'Task - artist - V01.fbx');
   assert.equal(state.uploaded, 1);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FbxExportGuide } from './FbxExportGuide';
 import { RotateCcw, Boxes, Maximize2, Minimize2, Download, Car, User } from 'lucide-react';
 import { createInspector, paintAtlas, type Building, type Selection, type WireMode } from '../lib/buildingInspector';
 
@@ -52,7 +53,7 @@ function Atlas({ building, pick, select }: {
       aria-label="Material and texture" value={building.surfaces.indexOf(surface)}
       onChange={e => select({ surface: building.surfaces[Number(e.target.value)] })}>
       {building.surfaces.map(({material}, i) =>
-        <option key={material.uuid} value={i}>{material.name || `Material ${i + 1}`} · {material.map?.name || 'No texture'}</option>)}
+        <option key={i} value={i}>{material.name || `Material ${i + 1}`} · {material.map?.name || 'No texture'}</option>)}
     </select>
     {image ? <>
       <div className="mt-3 overflow-auto bg-[#232426] max-h-[420px]" style={{aspectRatio: image.width / image.height}}>
@@ -70,11 +71,11 @@ function Atlas({ building, pick, select }: {
       <p className="mt-3 text-sm" aria-live="polite">{uv
         ? 'Selected point · U ' + uv.x.toFixed(3) + '   V ' + uv.y.toFixed(3)
         : 'Click the model to locate a surface on its atlas.'}</p>
-    </> : <p className="mt-4 text-sm opacity-75">No texture atlas embedded on this material (untextured mesh).</p>}
+    </> : <p className="mt-4 text-sm opacity-75">No texture atlas is available for this material.</p>}
   </aside>;
 }
 
-export default function InfoView({ source, format = 'glb' }: { source?: string; format?: 'glb' | 'fbx' }) {
+export default function InfoView({ source, isFbx = false }: { source?: string; isFbx?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<ReturnType<typeof createInspector> | null>(null);
   const [models, setModels] = useState<Building[]>([]);
@@ -98,7 +99,7 @@ export default function InfoView({ source, format = 'glb' }: { source?: string; 
     let active = true;
     async function init() {
       const instance = viewer.current = createInspector(canvas.current!, select);
-      const buildings = await instance.load(source, format);
+      const buildings = await instance.load(source, isFbx);
       if (active) {
         setModels(buildings);
         instance.show(buildings[0]);
@@ -108,7 +109,7 @@ export default function InfoView({ source, format = 'glb' }: { source?: string; 
       if (active) { console.error(err); setError(true); }
     });
     return () => { active = false; viewer.current?.dispose(); viewer.current = null; };
-  }, [attempt, source, format]);
+  }, [attempt, source, isFbx]);
 
   return <div className={source ? "font-ui" : "max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-8 font-ui"}>
     {!source && <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
@@ -120,7 +121,7 @@ export default function InfoView({ source, format = 'glb' }: { source?: string; 
       {expanded && <div aria-hidden className="min-h-[540px]" />}
       <div className={`${expanded ? 'fixed inset-0 z-[100]' : 'relative min-w-0 min-h-[420px] sm:min-h-[540px]'} text-white ${wire && mode !== 'Textured'
         ? 'bg-[linear-gradient(155deg,#fffef9,#f7f4ee_45%,#bfbcb8)]' : 'bg-[radial-gradient(ellipse_at_center,#4a5157,#191c20)]'}`}>
-        <canvas className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" ref={canvas} aria-label="Interactive 3D building" />
+        <canvas className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" ref={canvas} aria-label="Interactive 3D model" />
         {current ? <>
           <div className="absolute left-4 top-4 right-16 flex flex-wrap gap-2">
             <button className={button + ' bg-black/80'} aria-pressed={wire} onClick={() => {
@@ -186,6 +187,7 @@ export default function InfoView({ source, format = 'glb' }: { source?: string; 
         );
       })}
     </div>
+    <FbxExportGuide />
     <h2 className="font-hand text-3xl mt-8 mb-4">Modeling guidelines</h2>
     <div className="grid md:grid-cols-3 gap-6 text-sm leading-relaxed">
       <section><h3 className="font-bold mb-2">01. Stay under 6,000 polygons</h3>

@@ -1,13 +1,12 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 import js from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url';
 import wasm from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url';
 
-export type Surface = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+export type Surface = { mesh: T.Mesh; material: T.MeshStandardMaterial; slot: number };
 export type Selection = { surface: Surface; uv?: T.Vector2 };
 export type Building = { root: T.Object3D; surfaces: Surface[]; triangles: number };
 export type WireMode = 'Transparent' | 'Solid' | 'Textured';
@@ -100,9 +99,10 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
     const ray = new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2 * (e.clientX - rect.left) / rect.width - 1,
       1 - 2 * (e.clientY - rect.top) / rect.height), camera);
-    const hit = ray.intersectObjects(current.surfaces, false)[0];
+    const hit = ray.intersectObject(current.root, true)[0];
     if (hit) {
-      const surface = hit.object as Surface;
+      const surface = current.surfaces.find(s => s.mesh === hit.object && s.slot === (hit.face?.materialIndex ?? 0));
+      if (!surface) return;
       select({ surface, uv: hit.uv && surface.material.map ? surface.material.map.transformUv(hit.uv) : undefined });
     }
   }
@@ -110,22 +110,24 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
   canvas.addEventListener('click', pick);
 
   function releaseModels() {
-    for (const { surfaces } of buildings) for (const mesh of surfaces) {
-      mesh.geometry.dispose();
-      const image = mesh.material.map?.image;
-      if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) image.close();
-      mesh.material.map?.dispose();
-      mesh.material.dispose();
+    for (const { surfaces } of buildings) for (const { mesh, material, slot } of surfaces) {
+      if (slot === 0) mesh.geometry.dispose();
+      for (const value of Object.values(material)) {
+        if (!(value instanceof T.Texture)) continue;
+        if (typeof ImageBitmap !== 'undefined' && value.image instanceof ImageBitmap) value.image.close();
+        value.dispose();
+      }
+      material.dispose();
     }
   }
 
   return {
     reset,
-    async load(source?: string, format: 'glb' | 'fbx' = 'glb') {
+    async load(source?: string, isFbx = false) {
       let roots: T.Object3D[];
-      if (source && format === 'fbx') {
-        const fbx = await new FBXLoader().loadAsync(source);
-        roots = [fbx];
+      if (source && isFbx) {
+        const { loadFbxPreview } = await import('./fbxPreview');
+        roots = [await loadFbxPreview(source)];
       } else {
         const loader = new GLTFLoader().setDRACOLoader(draco);
         const gltf = await loader.loadAsync(source || import.meta.env.BASE_URL + 'buildings.glb').finally(() => draco.dispose());
@@ -136,18 +138,20 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
         let triangles = 0;
         root.traverse(mesh => {
           if (!(mesh instanceof T.Mesh)) return;
-          if (Array.isArray(mesh.material)) mesh.material = mesh.material[0];
           if (!source && !mesh.geometry.attributes.uv) return;
-          if (mesh.material && !mesh.material.map) mesh.material.map = mesh.material.normalMap || mesh.material.emissiveMap || mesh.material.roughnessMap || mesh.material.aoMap;
-          if (!source && !mesh.material?.map) return;
-          surfaces.push(mesh as Surface);
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach((material, slot) => {
+            if (!material) return;
+            if (!isFbx && !material.map) material.map = material.normalMap || material.emissiveMap || material.roughnessMap || material.aoMap;
+            if (!source && !material.map) return;
+            surfaces.push({ mesh, material, slot });
+            if (!isFbx && material.transparent) {
+              material.transparent = false;
+              material.alphaTest = 0.45;
+              material.depthWrite = true;
+            }
+          });
           triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
-          // These atlases use cutouts for balconies and grilles.
-          if (mesh.material?.transparent) {
-            mesh.material.transparent = false;
-            mesh.material.alphaTest = 0.45;
-            mesh.material.depthWrite = true;
-          }
         });
         if (surfaces.length) buildings.push({ root, surfaces, triangles });
       }
@@ -165,12 +169,11 @@ export function createInspector(canvas: HTMLCanvasElement, select: (pick: Select
     wireframe(next: WireMode | null) {
       mode = next;
       grid.visible = mode === null;
-      for (const building of buildings) building.root.traverse(mesh => {
-        if (!(mesh instanceof T.Mesh)) return;
-        mesh.material.polygonOffset = mode === 'Textured';
-        mesh.material.polygonOffsetFactor = 1;
-        mesh.material.polygonOffsetUnits = 1;
-      });
+      for (const { surfaces } of buildings) for (const { material } of surfaces) {
+        material.polygonOffset = mode === 'Textured';
+        material.polygonOffsetFactor = 1;
+        material.polygonOffsetUnits = 1;
+      }
       draw();
     },
     dispose() {
@@ -201,12 +204,16 @@ export function paintAtlas(canvas: HTMLCanvasElement, surface: Surface, overlay:
   const h = canvas.height = image.height;
   ctx.drawImage(image, 0, 0);
   if (!overlay) return;
-  const { index, attributes: { uv } } = surface.geometry;
+  const { index, attributes: { uv } } = surface.mesh.geometry;
+  if (!uv) return;
   const path = new Path2D();
-  for (let i = 0; i < (index?.count ?? uv.count); i += 3) {
+  const ranges = Array.isArray(surface.mesh.material)
+    ? surface.mesh.geometry.groups.filter(group => group.materialIndex === surface.slot)
+    : [{ start: 0, count: index?.count ?? uv.count }];
+  for (const { start, count } of ranges) for (let i = start; i < start + count; i += 3) {
     const ids = [i, i+1, i+2].map(j => index ? index.getX(j) : j);
     const u = ids.map(j => uv.getX(j));
-    const v = ids.map(j => uv.getY(j));
+    const v = ids.map(j => surface.material.map!.flipY ? 1 - uv.getY(j) : uv.getY(j));
     if (![...u, ...v].every(Number.isFinite) || [...u,...v].some(value => Math.abs(value) > 10000) ||
         Math.max(...u) - Math.min(...u) > 16 || Math.max(...v) - Math.min(...v) > 16) continue;
     for (let x = Math.floor(Math.min(...u)); x <= Math.floor(Math.max(...u)); x++) {

@@ -91,7 +91,7 @@ function submit(request, uid, path) {
   const task = readDoc(path);
   const artist = memberFor(uid);
   canSubmit(task.data, artist);
-  const {fileName:original, textures, payload, note, imageUrl} = request;
+  const {fileName:original, payload, note = '', imageUrl = ''} = request;
   requireStudio(typeof original === 'string' && /^[^\\/\x00-\x1f]{1,120}\.(glb|fbx)$/i.test(original), 'Choose a GLB or FBX file.');
   const isFbx = /\.fbx$/i.test(original);
   requireStudio(typeof note === 'string' && note.length <= 1500 && typeof imageUrl === 'string' &&
@@ -103,10 +103,9 @@ function submit(request, uid, path) {
     const decode = part => Utilities.newBlob(part).getDataAsString('UTF-8');
     stats = isFbx ? inspectFbx(bytes, decode) : inspectGlb(bytes, decode);
   } catch (_) {
-    requireStudio(false, isFbx ? 'Invalid FBX file. Check size and format.' : 'Invalid GLB. Check size, UVs and embedded textures.');
+    requireStudio(false, isFbx ? 'Invalid FBX file. Check size and format.' : 'Invalid GLB. Check file size, geometry and any texture mappings.');
   }
-  requireStudio(request.confirmed === true && Array.isArray(textures) && textures.length === stats.textures.length &&
-    textures.every(validTextureName), 'Confirm a real name for every texture.');
+  const textures = stats.textures.map(textureLabel);
   checkFolder();
   const id = Utilities.getUuid();
   const folder = artistFolder(uid,artist.displayName);
@@ -121,7 +120,7 @@ function submit(request, uid, path) {
     const author = {workspaceId:'studio-main', modelId:request.modelId, authorId:uid,
       authorName:member.displayName, authorRole:member.role};
     const attachment = {fileName, size:bytes.length, triangles:stats.triangles, materials:stats.materials,
-      textures:textures.map(t=>t.trim()), detected:stats.textures};
+      textures, detected:stats.textures};
     const actionLabel = task.data.status === 'Under Review' ? 'Updated submission with ' : 'Submitted ';
     const writes = [
       createDoc(path+'/updates/'+id, {...author, type:'Final Submission', progress:100, note, imageUrl, attachment}),

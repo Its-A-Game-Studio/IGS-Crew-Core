@@ -28,13 +28,10 @@ export function inspectGlb(bytes, decode) {
   let triangles = 0;
   const used = new Set();
   const sources = new Set();
-  let hasUv = true;
   for (const mesh of gltf.meshes) for (const part of mesh.primitives) {
     check((part.mode ?? 4) === 4, 'Export triangles for review.');
     const pos = gltf.accessors[part.attributes.POSITION];
-    const uv = gltf.accessors[part.attributes.TEXCOORD_0];
     check(pos?.type === 'VEC3', 'Mesh is missing vertex positions.');
-    if (!uv || uv.type !== 'VEC2' || uv.count !== pos.count) hasUv = false;
     const count = part.indices == null ? pos.count : gltf.accessors[part.indices]?.count;
     check(Number.isSafeInteger(count) && count > 0 && count % 3 === 0);
     triangles += count / 3;
@@ -51,7 +48,6 @@ export function inspectGlb(bytes, decode) {
       sources.add(source);
     }
   }
-  check(!sources.size || hasUv, 'Every mesh needs UV0 mapping.');
   check(triangles > 0, 'No triangle geometry found.');
   const textures = Array.from(sources, i => String(gltf.images[i].name || '').trim().slice(0,100));
   return { triangles, materials: used.size, textures };
@@ -74,4 +70,8 @@ export function validTextureName(value) {
   return typeof value === 'string' && value.length <= 100 && !!value.trim() &&
     !/^(?:image|texture|material|untitled|default)(?:[ ._-]*\d+)?(?:\.(?:png|jpg|jpeg|webp))?$/i.test(value.trim()) &&
     !/[\x00-\x1f]/.test(value);
+}
+
+export function textureLabel(name, index) {
+  return validTextureName(name) ? name : 'Embedded image ' + (index + 1);
 }

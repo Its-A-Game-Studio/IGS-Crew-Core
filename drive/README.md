@@ -14,9 +14,9 @@ The current target is [IGS Crew Submitions](https://drive.google.com/drive/folde
 
 ## Verification
 
-Run npm run test:drive for isolated tests. They use mock Drive and Firestore responses. The sandbox permits local GLB inspection only. Real end-to-end tests change Drive and Firestore, so use a dedicated test task and authorized studio accounts.
+Run npm run test:drive for isolated tests. They use mock Drive and Firestore responses. The sandbox permits local GLB and FBX previews only. Real end-to-end tests change Drive and Firestore, so use a dedicated test task and authorized studio accounts.
 
-- Assign a test task, open Progress & Updates, choose a GLB up to 2,097,152 bytes, inspect the preview, confirm names and submit. Check the task enters Under Review with one new revision. Keep the browser open while saving.
-- Verify the owner can preview and download the revision. Request a revision and submit again. Confirm V1 and V2 both download. Test an unrelated modeler and a paused user.
+- Assign a test task, open Progress & Updates, choose a GLB or FBX up to 2,097,152 bytes and submit. Notes, screenshots and the 3D preview are optional. Texture labels are generated automatically. Check the task enters Under Review with one new revision. Keep the browser open while saving.
+- Verify the owner can preview and download both formats. Request a revision and submit again. Confirm V1 and V2 both download. Test an unrelated modeler and a paused user.
 - Each version creates a separate file. Metadata such as texture names is visible to workspace readers in the task feed. Drive IDs are kept in server-only submissionFiles records. Only the author or a manager/owner can fetch file bytes through the app. Deleting a task does not trash the studio archive.
 - Check the task feed and Drive before retrying after a connection error. A timeout can leave a file needing manual reconciliation. For a script change deploy a new version under the existing deployment.
